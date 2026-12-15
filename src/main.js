@@ -6,6 +6,11 @@
 
 
 let pan = null;
+let sliderDrag = null;
+
+function sliderRatioAt(slider, x) {
+  return clamp((x - slider.trackX) / slider.trackW, 0, 1);
+}
 
 // Press-and-pull exploration: grabbing the meadow (not the well or any
 // UI) and pulling pans the camera over the wider world to the east and
@@ -37,12 +42,14 @@ canvas.addEventListener('pointermove', (e) => {
       clampCamera();
     }
   }
+  if (sliderDrag) sliderDrag.set(sliderRatioAt(sliderDrag, p.x));
 });
 
 canvas.addEventListener('pointerleave', () => {
   mouse.inside = false;
   wellHeld = false;
   pan = null;
+  sliderDrag = null;
 });
 
 canvas.addEventListener('pointerenter', () => {
@@ -83,6 +90,25 @@ function handleMouseDown(x, y) {
   // Pressing (and holding) the well refills the water meter.
   if (state.scene === 'playing' && game && !state.overlay && pointInRect(x + camera.x, y + camera.y, WELL)) {
     wellHeld = true;
+    waterDropTimer = 0;
+    if (waterAmount(game) >= WATER.max) {
+      // Full meter: the well stays silent and dry — just say FULL.
+      game.floaters.push({ text: WORDS.hud.full, x: WELL.x + WELL.w / 2, y: WELL.y - 8, life: 1.2, max: 1.2, color: C.waterLight });
+    } else {
+      // Start the windlass synchronously inside the press gesture so
+      // strict autoplay policies accept it, with an instant splash.
+      playWaterSound();
+      for (let i = 0; i < 5; i++) {
+        addAmbientParticle({
+          type: 'drop',
+          x: WELL.x + WELL.w / 2 + (Math.random() - 0.5) * 8,
+          y: WELL.y + 34,
+          vx: (Math.random() - 0.5) * 10, vy: 14,
+          gravity: 70, drag: 0.3, life: 0.5, max: 0.5, size: 1,
+          color: '#bfe3f5',
+        });
+      }
+    }
     return;
   }
   const canDrag = state.scene === 'playing' && game && (!state.overlay || state.overlay === 'inventory');
@@ -111,6 +137,12 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   const p = toGameCoords(e);
+  const slider = volumeSliders.find((s) => pointInRect(p.x, p.y, s));
+  if (slider) {
+    sliderDrag = slider;
+    slider.set(sliderRatioAt(slider, p.x));
+    return;
+  }
   if (canStartPan(p.x, p.y)) {
     pan = { startX: p.x, startY: p.y, camX: camera.x, camY: camera.y, active: false };
     return;
@@ -121,6 +153,7 @@ canvas.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return;
   const p = toGameCoords(e);
+  if (sliderDrag) { sliderDrag = null; return; }
   if (pan) {
     const wasPan = pan;
     pan = null;
@@ -137,6 +170,7 @@ window.addEventListener('pointerup', (e) => {
 
 window.addEventListener('pointercancel', () => {
   pan = null;
+  sliderDrag = null;
   wellHeld = false;
 });
 
@@ -158,6 +192,7 @@ window.addEventListener('keydown', (e) => {
       if (key === 'escape' || key === 'h') closeHelp();
       return;
     }
+    if (!languageChosen) return; // first-run: pick a language before starting
     if (key === 'enter') {
       if (state.menuHasGame) resumeFarm();
       else newGame();

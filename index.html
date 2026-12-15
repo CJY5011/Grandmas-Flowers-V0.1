@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#23351f">
   <meta name="description" content="A cozy pixel-art farming game set in a quiet countryside garden.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%2323351f'/%3E%3Crect x='6' y='8' width='4' height='4' fill='%23e8b64f'/%3E%3Crect x='6' y='4' width='4' height='4' fill='%23f5e7c2'/%3E%3Crect x='2' y='7' width='4' height='4' fill='%23f5e7c2'/%3E%3Crect x='10' y='7' width='4' height='4' fill='%23f5e7c2'/%3E%3Crect x='7' y='12' width='2' height='3' fill='%2378a24d'/%3E%3C/svg%3E">
-  <title>Grandma's Flowers — A Countryside Farm</title>
+  <title>Grandma's FLOWERS</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,6 +24,19 @@
     </div>
   </section>
 
+  <div id="save-panel" hidden>
+    <div class="save-panel-box">
+      <p id="save-panel-title">Export save</p>
+      <textarea id="save-text" rows="6" spellcheck="false"></textarea>
+      <div class="save-panel-row">
+        <button id="save-copy" type="button">Copy code</button>
+        <button id="save-import-btn" type="button">Import</button>
+        <button id="save-close" type="button">Close</button>
+      </div>
+      <p id="save-panel-msg" role="status"></p>
+    </div>
+  </div>
+
   <!-- Editable data: colours, numbers, flowers, scenery and words. -->
   <script src="data/textures.js"></script>
   <script src="data/settings.js"></script>
@@ -31,6 +44,7 @@
   <script src="data/items.js"></script>
   <script src="data/scenery.js"></script>
   <script src="data/words.js"></script>
+  <script src="data/words-zh.js"></script>
 
   <!-- Engine. Keep this order; later files build on earlier ones. -->
   <script src="src/engine.js"></script>

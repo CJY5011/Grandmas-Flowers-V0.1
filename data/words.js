@@ -11,12 +11,11 @@ const WORDS = {
   menu: {
     brand: "GRANDMA'S",
     title: 'FLOWERS',
-    subtitle: 'A COUNTRYSIDE FARM',
     start: 'START FARM',
     resume: 'CONTINUE FARM',
     howTo: 'HOW TO FARM',
     waiting: 'YOUR GARDEN GROWS WHILE YOU ARE AWAY.',
-    version: 'A COZY PIXEL GARDEN  •  V0.1',
+    version: "GRANDMA'S FLOWERS V0.2",
     pressEnter: 'PRESS ENTER TO BEGIN',
     pressEnterContinue: 'PRESS ENTER TO CONTINUE',
   },
@@ -27,6 +26,9 @@ const WORDS = {
     settings: 'SETTINGS',
     inventory: 'INVENTORY',
     count: (n) => `X${n}`,
+    full: 'FULL',
+    noWater: 'NO WATER',
+    planted: (name) => `${name} PLANTED`,
   },
 
   inventory: {
@@ -84,9 +86,12 @@ const WORDS = {
   settings: {
     title: 'SETTINGS',
     resume: 'BACK TO FARM',
-    sound: 'SOUND',
-    musicOn: 'MUSIC  •  ON',
-    musicOff: 'MUSIC  •  OFF',
+    sound: 'CONTROLS',
+    music: 'MUSIC',
+    masterVolume: 'MASTER VOLUME',
+    language: 'LANGUAGE',
+    exportSave: 'EXPORT SAVE',
+    importSave: 'IMPORT SAVE',
     back: 'BACK',
     howTo: 'HOW TO FARM',
     returnTitle: 'RETURN TO TITLE',
@@ -101,6 +106,7 @@ const WORDS = {
     water: (name) => `WATER ${name}`,
     growing: (name, stage) => `${name}  •  ${stage}`,
     rustle: 'RUSTLE THE TREE',
+    wildCoin: 'WILD COIN  •  COLLECT',
   },
 
   stages: {
@@ -140,3 +146,78 @@ const WORDS = {
     treeTip: 'A SHOWER OF LEAVES RUSTLES DOWN.',
   },
 };
+
+// ------------------------------------------------------------
+// Language switching (Settings > Sound). WORDS below is the English
+// text; data/words-zh.js overlays Chinese equivalents onto it when the
+// player picks Chinese. The choice persists in localStorage. Species
+// and item names swap along via their nameEn/nameZh fields.
+// ------------------------------------------------------------
+let currentLanguage = 'en';
+try {
+  if (localStorage.getItem('grandmas-flowers-language') === 'zh') currentLanguage = 'zh';
+} catch (e) { /* storage unavailable: default English */ }
+
+function cloneLeaves(value) {
+  if (Array.isArray(value)) return value.map(cloneLeaves);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value)) out[k] = cloneLeaves(value[k]);
+    return out;
+  }
+  return value;
+}
+const WORDS_EN = cloneLeaves(WORDS);
+
+function assignLeaves(target, source) {
+  for (const k of Object.keys(source)) {
+    const sv = source[k];
+    const tv = target[k];
+    if (sv && typeof sv === 'object' && !Array.isArray(sv)
+      && tv && typeof tv === 'object' && !Array.isArray(tv)) {
+      assignLeaves(tv, sv);
+    } else {
+      target[k] = Array.isArray(sv) ? cloneLeaves(sv) : sv;
+    }
+  }
+}
+
+function applyLanguage(lang) {
+  currentLanguage = lang === 'zh' ? 'zh' : 'en';
+  assignLeaves(WORDS, WORDS_EN);
+  if (currentLanguage === 'zh' && typeof WORDS_ZH !== 'undefined') assignLeaves(WORDS, WORDS_ZH);
+  if (typeof SPECIES !== 'undefined') {
+    for (const id of Object.keys(SPECIES)) {
+      const sp = SPECIES[id];
+      sp.name = currentLanguage === 'zh' && sp.nameZh ? sp.nameZh : sp.nameEn;
+      if (typeof ITEMS !== 'undefined' && ITEMS[id]) ITEMS[id].name = sp.name;
+    }
+  }
+  try { localStorage.setItem('grandmas-flowers-language', currentLanguage); } catch (e) { /* ignore */ }
+  // Page titles follow the language too (browser tab + rotate notice).
+  try {
+    document.title = currentLanguage === 'zh' ? '奶奶的花' : "Grandma's FLOWERS";
+    const kicker = document.querySelector('.notice-kicker');
+    if (kicker) kicker.textContent = currentLanguage === 'zh' ? '奶奶的花' : "GRANDMA'S FLOWERS";
+  } catch (e) { /* no DOM (headless tests) */ }
+  return currentLanguage;
+}
+
+function setLanguage(lang) {
+  return applyLanguage(lang);
+}
+
+// First-run gate: new players pick a language on the title screen before
+// the game starts. Shown once only — the chosen flag is separate from
+// the language itself and is set by chooseLanguage (prompt buttons and
+// the Sound panel switch alike).
+let languageChosen = false;
+try {
+  languageChosen = localStorage.getItem('grandmas-flowers-language-chosen') === '1';
+} catch (e) { /* storage unavailable: ask each visit */ }
+
+function chooseLanguage(lang) {
+  languageChosen = true;
+  try { localStorage.setItem('grandmas-flowers-language-chosen', '1'); } catch (e) { /* ignore */ }
+  return applyLanguage(lang);
+}

@@ -25,8 +25,9 @@ Open `index.html` in a modern desktop browser. No install or build step is neede
 
 - Hand-drawn pixel scenery: layered forests, fences and butterflies, plus a detailed timber-framed cottage with a shingled gable roof, stone chimney, flower boxes and a rain barrel. Every sprite and UI piece is drawn with a dark pixel outline.
 - Depth-sorted scenery: trees with individually varied trunks, leans and root shapes, plus buildings, fences, bushes and props, drawn back-to-front by where they meet the ground.
-- An 18-bed garden framed by a low fence, wooden edging and a worn grass clearing, reached by a winding stepping-stone path from the cottage porch. The explorable meadow is bigger than one screen and extends only east and south of the original view — press and pull the meadow to pan over the extra trees and grass; the camera stops at the world edges, a still press still clicks beds, the well and trees as before, and holding the well refills as usual.
-- A living background: rustle the trees to shake loose leaves.
+- An 18-bed garden framed by a low fence, wooden edging and a worn grass clearing, reached by a winding stepping-stone path from the cottage porch. Lanterns at the four fence corners light with the house (19:00–21:00) and go out when Grandma sleeps. The explorable meadow is bigger than one screen and extends only east and south of the original view — press and pull the meadow to pan over the extra trees and grass; the camera stops at the world edges, a still press still clicks beds, the well and trees as before, and holding the well refills as usual.
+- A living background: rustle the trees to shake loose leaves — very rarely (1 in 300 rustles) a bird bursts out of the canopy and flaps away across the meadow.
+- A wild coin sometimes glitters in the forest (anywhere in the wider meadow, east and south included). It only spawns while you are out of the farm — on the title screen or with the game closed, after a random 2–5 minutes away — and waits where it landed until you come back and click it to collect 20–50 coins. Only one wild coin exists at a time.
 - Six flower varieties with unique growth silhouettes: daisy, tulip, lavender, sunflower, rose and moonflower.
 - A seed inventory and a fixed six-slot hotbar. Collected seeds go to the hotbar first (a new stack takes the first free slot and becomes selected); only when all six slots hold other items does the extra stack stay in the inventory. You can also drag an item from the inventory into any slot, then select that slot with a click or `1`–`6` to plant it. Empty slots stay visible. When a stack reaches zero it leaves both the inventory and the hotbar until you buy or collect that item again.
 - Plants are animated through quiet, continuous stages. There is intentionally **no visible growth bar** — growth is tracked internally and shown through the plants themselves and their hover stage names.
@@ -35,8 +36,8 @@ Open `index.html` in a modern desktop browser. No install or build step is neede
 - Coins earned by harvesting. The seed shop sells more varieties with increasing grow times and profits.
 - Watering gives each plant a one-time growth boost — and plants do not grow at all while they are unwatered. Watering spends water from the meter in the top bar (next to the clock); hold the well on the right side of the field to refill it. A tilled bed left alone with nothing planted slowly grows back to grass.
 - A safety seed from Grandma if the player ever runs completely out of coins, seeds and growing flowers.
-- Grandma pops up from behind the hotbar dock on the left of the farm when something matters: she worries over dry sprouts, celebrates the first bloom of each flower you plant, and offers a nudge when planting clicks are not working. Visits are spaced out, disappear on their own and never pause the farm.
-- Ambient music: three tracks play in random order in the main menu and while you farm, one after another with no repeats back to back. Press `M` or use the Settings SOUND panel's MUSIC toggle to mute or unmute. The garden also keeps growing behind Settings — it never pauses.
+- Grandma pops up from behind the hotbar dock on the left of the farm when something matters: she worries over dry sprouts, celebrates the first bloom of each flower you plant, and offers a nudge when planting clicks are not working. Visits are spaced out, disappear on their own and never pause the farm. She sleeps from 21:00 to 07:00 — the cottage lights go out at 21:00, little Zs drift from the house while she sleeps, and she makes no visits until 07:00.
+- Ambient music: six tracks play in random order in the main menu and while you farm, one after another with no repeats back to back. Use the Settings SOUND panel's MUSIC and MASTER VOLUME bars to set their levels (they persist between visits; `M` toggles the music volume off or back on, and button clicks follow MASTER VOLUME only). The SOUND panel also switches the whole game between English and Chinese (中文）. The garden also keeps growing behind Settings — it never pauses.
 - Automatic saving. Coins, inventory, hotbar, plots, plants, Grandma's discoveries and tutorial progress are restored through **Continue Farm** after a reload.
 
 Sound effects and extra systems are reserved for a later pass.
@@ -65,10 +66,22 @@ safe so rebuilt APKs install as updates over the same signature).
 
 ## Saving
 
-Progress is stored in the browser's local storage. The game saves every few
-seconds, whenever the tab is hidden or closed, and when you return to the title
-screen. The title screen changes to **Continue Farm** when a saved garden is
-available.
+Progress is stored in the browser's local storage. The game saves every
+second, immediately after important actions, and whenever the tab is hidden,
+frozen or closed, so a refresh never loses more than a moment of growth.
+Every save also keeps the previous copy in a backup slot; if the main save
+is ever corrupt, loading falls back to the backup automatically. The title
+screen changes to **Continue Farm** when a saved garden is available.
+
+Installing a new APK version over the old one keeps the save (same app,
+same signing key). The Android app additionally mirrors the save
+automatically to a device file (`Download/GrandmasFlowers-save.json`,
+updated at most every 15 seconds and whenever the game closes) and
+restores from it on launch when local storage is empty or older — so
+even uninstalling and reinstalling the APK keeps your farm. Uninstalling
+the app or clearing its storage along with that file does erase it — but **Settings → Controls → EXPORT SAVE** produces a save code you can
+copy anywhere safe, and **IMPORT SAVE** restores it after a reinstall or on
+another device.
 
 The sky follows your computer's local time, so the farm has the same time of
 day as the room around you, even after a reload. The garden also keeps growing
@@ -92,6 +105,7 @@ Grandma's Flowers/
 ├─ assets/granny/    transparent Grandma portrait: grandma.png
 ├─ assets/well.png   transparent well texture (refill spot on the right)
 ├─ assets/music/     ambient music tracks (mp3)
+├─ assets/sound/     button click, leaf rustle + well windlass effects (wav)
 ├─ android-app/      Android shell project (manifest, MainActivity, icon)
 ├─ scripts/          build-apk.ps1 — builds the Android APK
 ├─ dist/             GrandmasFlowers.apk (installable Android app)
@@ -112,7 +126,7 @@ Grandma's Flowers/
 │  ├─ granny.js      Grandma's visit state, reactions, speech bubble and portrait drawing
 │  ├─ screens.js     title menu, inventory, shop, help, settings, render pass
 │  ├─ save.js        localStorage save, load and autosave wiring
-│  ├─ music.js       shuffled ambient music player (no repeats, M to mute)
+│  ├─ music.js       shuffled ambient music player (no repeats, volume bars)
 │  └─ main.js        input wiring, drag and drop, frame loop and boot
 └─ README.md
 ```

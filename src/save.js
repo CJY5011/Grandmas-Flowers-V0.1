@@ -8,6 +8,8 @@
 
 let autosaveTimer = null;
 let saveWarningShown = false;
+let saveMirrorDirty = false;
+let lastSaveMirrorAt = 0;
 
 function saveNumber(value, fallback = 0) {
   const n = Number(value);
@@ -172,11 +174,19 @@ function restoreGame(raw, savedAt = Date.now()) {
 function saveGameState() {
   if (!state.game) return false;
   try {
-    localStorage.setItem(SAVE.key, JSON.stringify({
+    const text = JSON.stringify({
       version: SAVE.version,
       savedAt: Date.now(),
       game: serializeGame(state.game),
-    }));
+    });
+    // Keep the previous save as a backup slot first, so a corrupt or
+    // interrupted write can never destroy the only good copy.
+    try {
+      const prev = localStorage.getItem(SAVE.key);
+      if (prev && prev !== text) localStorage.setItem(SAVE.backupKey, prev);
+    } catch (e) { /* backup is best-effort */ }
+    localStorage.setItem(SAVE.key, text);
+    saveMirrorDirty = true;
     return true;
   } catch (error) {
     if (!saveWarningShown) {
@@ -187,48 +197,306 @@ function saveGameState() {
   }
 }
 
-function loadSavedGame() {
-  let text = null;
+function tryRestoreSaveDetailed(text) {
+  if (!text) return null;
   try {
-    text = localStorage.getItem(SAVE.key);
+    const payload = JSON.parse(text);
+    // Accept any version >= 1, including saves from a NEWER build than
+    // this one: restoreGame migrates known fields and ignores the rest,
+    // which beats rejecting the save and starting the player over.
+    if (!payload || typeof payload.version !== 'number' || payload.version < 1) return null;
+    const game = restoreGame(payload.game, payload.savedAt);
+    return game ? { game, savedAt: saveNumber(payload.savedAt, 0), text } : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function tryRestoreSave(text) {
+  const restored = tryRestoreSaveDetailed(text);
+  return restored ? restored.game : null;
+}
+
+function loadSavedGame() {
+  let mainText = null;
+  let backupText = null;
+  let fileText = '';
+  try {
+    mainText = localStorage.getItem(SAVE.key);
   } catch (error) {
     if (!saveWarningShown) {
       saveWarningShown = true;
       console.warn("Grandma's Flowers: browser storage is unavailable.", error);
     }
-    return false;
   }
-  if (!text) return false;
-
+  try { backupText = localStorage.getItem(SAVE.backupKey); } catch (e) { /* ignore */ }
+  // Device-file mirror (Android APK): survives install-over updates and
+  // even uninstall/reinstall, unlike WebView localStorage. The mirror
+  // wraps the save text with the language choice so a reinstall also
+  // restores language without re-asking on first launch.
+  let fileMeta = null;
   try {
-    const payload = JSON.parse(text);
-    if (!payload) return false;
-    if (![1, 2, 3, SAVE.version].includes(payload.version)) return false;
-    const game = restoreGame(payload.game, payload.savedAt);
-    if (!game) return false;
-    // The real-world clock may have moved on since the save was written.
-    // Sync the day and night state immediately so resuming does not replay
-    // an old sunset toast.
-    const sky = getSkyState(game);
-    game.day = sky.day;
-    game.lastNight = sky.night;
-    state.game = game;
-    state.menuHasGame = true;
-    state.resumedFromSave = true;
-    return true;
-  } catch (error) {
-    console.warn("Grandma's Flowers: the saved farm could not be read.", error);
-    return false;
+    if (window.AndroidSave && typeof AndroidSave.read === 'function') {
+      const rawFile = AndroidSave.read() || '';
+      if (rawFile) {
+        try {
+          const parsed = JSON.parse(rawFile);
+          if (parsed && typeof parsed.saveText === 'string') {
+            fileText = parsed.saveText;
+            fileMeta = parsed;
+          } else {
+            fileText = rawFile;
+          }
+        } catch (e) {
+          fileText = rawFile;
+        }
+      }
+    }
+  } catch (e) { /* ignore */ }
+
+  const candidates = [];
+  for (const [text, source] of [[mainText, 'main'], [backupText, 'backup'], [fileText, 'file']]) {
+    const restored = tryRestoreSaveDetailed(text);
+    if (restored) candidates.push({ ...restored, source });
   }
+  if (!candidates.length) return false;
+  candidates.sort((a, b) => b.savedAt - a.savedAt);
+  const best = candidates[0];
+  const game = best.game;
+  try { localStorage.setItem(SAVE.key, best.text); } catch (e) { /* ignore */ }
+  let hasLocalLang = false;
+  try { hasLocalLang = !!localStorage.getItem('grandmas-flowers-language'); } catch (e) { /* ignore */ }
+  if (fileMeta && (best.source === 'file' || !hasLocalLang)) {
+    if (fileMeta.language) setLanguage(fileMeta.language);
+    if (fileMeta.chosen) {
+      try { localStorage.setItem('grandmas-flowers-language-chosen', '1'); } catch (e) { /* ignore */ }
+      languageChosen = true;
+    }
+  }
+
+  // The real-world clock may have moved on since the save was written.
+  // Sync the day and night state immediately so resuming does not replay
+  // an old sunset toast.
+  const sky = getSkyState(game);
+  game.day = sky.day;
+  game.lastNight = sky.night;
+  state.game = game;
+  state.menuHasGame = true;
+  state.resumedFromSave = true;
+  return true;
 }
 
 function startAutoSave() {
   if (autosaveTimer !== null) return;
-  const seconds = Math.max(1, saveNumber(SAVE.autosaveSeconds, 5));
-  autosaveTimer = window.setInterval(saveGameState, seconds * 1000);
+  const seconds = Math.max(1, saveNumber(SAVE.autosaveSeconds, 1));
+  autosaveTimer = window.setInterval(() => {
+    saveGameState();
+    // Mirror to the device file at most every 15s (and on pagehide below):
+    // cheap insurance that survives WebView storage loss entirely.
+    const now = Date.now();
+    if (saveMirrorDirty && now - lastSaveMirrorAt >= 15000) {
+      lastSaveMirrorAt = now;
+      if (mirrorSaveToDeviceFile()) saveMirrorDirty = false;
+    }
+  }, seconds * 1000);
   window.addEventListener('pagehide', saveGameState);
+  window.addEventListener('pagehide', () => { mirrorSaveToDeviceFile(); });
   window.addEventListener('beforeunload', saveGameState);
+  window.addEventListener('freeze', saveGameState);
+  window.addEventListener('freeze', () => { mirrorSaveToDeviceFile(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveGameState();
   });
 }
+
+// Writes the current localStorage save to the APK's device-file mirror
+// (Downloads/GrandmasFlowers-save.json via the AndroidSave bridge).
+// No-op in desktop browsers, where localStorage is the device save.
+function mirrorSaveToDeviceFile() {
+  try {
+    if (!window.AndroidSave || typeof AndroidSave.write !== 'function') return false;
+    const text = localStorage.getItem(SAVE.key);
+    if (!text) return false;
+    const wrapped = JSON.stringify({
+      saveText: text,
+      language: currentLanguage,
+      chosen: languageChosen,
+    });
+    return !!AndroidSave.write(wrapped);
+  } catch (e) {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------
+// Save export/import codes: a base64 snapshot the player can copy out
+// of the game (e.g. before uninstalling or updating the phone app) and
+// paste back in afterwards. Stored saves survive install-over updates
+// by themselves; this covers reinstalls and device moves.
+// ------------------------------------------------------------
+// Short save codes: the full JSON save is renamed to single-letter keys
+// and gzipped (when CompressionStream exists) before base64url encoding,
+// which makes the code roughly 4x shorter than the raw JSON. Old-style
+// codes (plain base64 of the raw JSON) still import fine.
+const SAVE_CODE_KEYS = {
+  version: 'V', savedAt: 'A', game: 'G',
+  coins: 'c', water: 'w', inventory: 'i', hotbar: 'h', selectedSlot: 's',
+  time: 't', startedAt: 'a', lastGrowthAt: 'l', day: 'd', lastNight: 'n',
+  tutorialStep: 'u', granny: 'g', discovered: 'v', lastEventAt: 'e',
+  lastStuckAt: 'k', plots: 'p', tilled: 'T', wet: 'W', grass: 'r',
+  plant: 'P', type: 'y', progress: 'o', watered: 'm', ready: 'b',
+  phase: 'f', thirst: 'q', warned: 'z', playerPlanted: 'j',
+};
+const SAVE_CODE_KEYS_REVERSE = {};
+for (const [longKey, shortKey] of Object.entries(SAVE_CODE_KEYS)) {
+  SAVE_CODE_KEYS_REVERSE[shortKey] = longKey;
+}
+
+function renameSaveKeys(value, map) {
+  if (Array.isArray(value)) return value.map((v) => renameSaveKeys(v, map));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value)) out[map[k] || k] = renameSaveKeys(value[k], map);
+    return out;
+  }
+  return value;
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(text) {
+  const b64 = String(text).replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function gzipBytes(bytes) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (e) { return null; }
+}
+
+async function gunzipBytes(bytes) {
+  if (typeof DecompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (e) { return null; }
+}
+
+async function exportSaveCode() {
+  saveGameState();
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE.key) || localStorage.getItem(SAVE.backupKey); } catch (e) { /* ignore */ }
+  if (!raw) return '';
+  try {
+    const payload = JSON.parse(raw);
+    const compact = renameSaveKeys(
+      { version: 2, savedAt: payload.savedAt, game: payload.game },
+      SAVE_CODE_KEYS,
+    );
+    let bytes = new TextEncoder().encode(JSON.stringify(compact));
+    const gz = await gzipBytes(bytes);
+    if (gz) bytes = gz;
+    return bytesToBase64Url(bytes);
+  } catch (e) {
+    return btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+}
+
+async function importSaveCode(code) {
+  try {
+    let bytes = base64UrlToBytes(String(code || '').trim());
+    if (bytes.length > 1 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      const out = await gunzipBytes(bytes);
+      if (!out) return false;
+      bytes = out;
+    }
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    let normalized = payload;
+    if (payload && typeof payload === 'object' && ('G' in payload || payload.V === 2)) {
+      const expanded = renameSaveKeys(payload, SAVE_CODE_KEYS_REVERSE);
+      normalized = { version: expanded.version, savedAt: expanded.savedAt, game: expanded.game };
+    }
+    const game = restoreGame(normalized && normalized.game, normalized && normalized.savedAt);
+    if (!game) return false;
+    const text = JSON.stringify({
+      version: SAVE.version,
+      savedAt: Date.now(),
+      game: serializeGame(game),
+    });
+    localStorage.setItem(SAVE.key, text);
+    try { localStorage.setItem(SAVE.backupKey, text); } catch (e) { /* ignore */ }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function openSavePanel(mode) {
+  const panel = document.getElementById('save-panel');
+  if (!panel) return;
+  const text = document.getElementById('save-text');
+  const title = document.getElementById('save-panel-title');
+  const msg = document.getElementById('save-panel-msg');
+  const copyBtn = document.getElementById('save-copy');
+  const importBtn = document.getElementById('save-import-btn');
+  const exporting = mode === 'export';
+  title.textContent = exporting
+    ? 'Export save — copy this code somewhere safe, then paste it back after reinstalling or updating.'
+    : 'Import save — paste a code you exported earlier, then press Import.';
+  copyBtn.style.display = exporting ? '' : 'none';
+  importBtn.style.display = exporting ? 'none' : '';
+  text.value = exporting ? 'Compressing…' : '';
+  msg.textContent = '';
+  panel.hidden = false;
+  if (exporting) {
+    exportSaveCode().then((code) => {
+      text.value = code;
+      text.focus();
+      text.select();
+      try { document.execCommand('copy'); msg.textContent = 'Copied!'; } catch (e) { /* manual copy still works */ }
+    });
+  } else {
+    text.focus();
+  }
+}
+
+(function wireSavePanel() {
+  const panel = document.getElementById('save-panel');
+  if (!panel) return;
+  const text = document.getElementById('save-text');
+  const msg = document.getElementById('save-panel-msg');
+  document.getElementById('save-copy').addEventListener('click', () => {
+    text.focus();
+    text.select();
+    try {
+      document.execCommand('copy');
+      msg.textContent = 'Copied!';
+    } catch (e) {
+      msg.textContent = 'Long-press the code above to copy it.';
+    }
+  });
+  document.getElementById('save-import-btn').addEventListener('click', async () => {
+    if (await importSaveCode(text.value)) {
+      msg.textContent = 'Imported! Reloading…';
+      setTimeout(() => location.reload(), 400);
+    } else {
+      msg.textContent = 'That code did not work — check you pasted the whole thing.';
+    }
+  });
+  document.getElementById('save-close').addEventListener('click', () => {
+    panel.hidden = true;
+  });
+})();

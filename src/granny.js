@@ -47,6 +47,8 @@ function grannyIsVisiting() {
 
 function showGranny(expression, text, opts = {}) {
   if (!GRANNY_EXPRESSIONS.includes(expression) || !text) return false;
+  // Asleep 21:00-07:00: no visits at all, even forced/queued ones.
+  if (isSleepHour(localHourAt(Date.now()))) return false;
   const game = state.game;
   const now = Date.now();
   if (!opts.force && game && game.granny
@@ -85,6 +87,15 @@ function updateGranny(dt) {
     return;
   }
 
+  // Bedtime: dismiss any visit and drop queued ones so nothing pops
+  // up again until 07:00.
+  if (isSleepHour(localHourAt(Date.now()))) {
+    grannyPopup = null;
+    grannyQueue = [];
+    grannyQueueDelay = 0;
+    return;
+  }
+
   if (!grannyPopup) {
     if (grannyQueue.length && !state.overlay) {
       grannyQueueDelay -= dt;
@@ -108,6 +119,7 @@ function updateGranny(dt) {
 // plant can only cause one sad visit.
 function updateGrannyMoments(game, dt) {
   if (!game || !game.granny) return;
+  if (isSleepHour(localHourAt(Date.now()))) return; // she is asleep; timers wait for morning
   const granny = game.granny;
 
   for (let i = 0; i < game.plots.length; i++) {
@@ -202,16 +214,28 @@ function noteGrannyBloom(game, plant) {
 }
 
 function wrapGrannyText(text, maxWidth) {
-  const words = String(text).toUpperCase().split(/\s+/).filter(Boolean);
+  // Tokenize by words, but every Chinese character is its own token:
+  // Chinese text has no spaces to break on.
+  const s = String(text).toUpperCase();
+  const tokens = [];
+  let cur = '';
+  const flush = () => { if (cur) { tokens.push(cur); cur = ''; } };
+  for (const ch of s) {
+    if (isCjkChar(ch)) { flush(); tokens.push(ch); }
+    else if (/\s/.test(ch)) flush();
+    else cur += ch;
+  }
+  flush();
   const lines = [];
   let line = '';
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word;
+  for (const token of tokens) {
+    const needsSpace = line && !isCjkChar(token) && !isCjkChar(line[line.length - 1]);
+    const candidate = line ? line + (needsSpace ? ' ' : '') + token : token;
     if (!line || textWidth(candidate, 1) <= maxWidth) {
       line = candidate;
     } else {
       lines.push(line);
-      line = word;
+      line = token;
     }
   }
   if (line) lines.push(line);
@@ -261,7 +285,9 @@ function drawGrannyPopup() {
   const bubbleW = 168;
   // Tight leading keeps the bubble small: 7px glyphs on an 8px pitch is the
   // game's smallest crisp text size, with the same readable letter shapes.
-  const bubbleH = 20 + (lines.length - 1) * 8;
+  // Chinese glyphs are a touch taller, so they get an 11px pitch.
+  const leading = currentLanguage === 'zh' ? 11 : 8;
+  const bubbleH = 20 + (lines.length - 1) * leading;
   // Keep the whole bubble left of the farm fence so her words never cover
   // the plots: it hugs the left edge, above her head at the hotbar's left.
   const bubbleX = clamp(
@@ -289,7 +315,7 @@ function drawGrannyPopup() {
   });
 
   for (let i = 0; i < lines.length; i++) {
-    drawText(lines[i], bubbleX + 10, bubbleY + 8 + i * 8, 1, C.inkSoft);
+    drawText(lines[i], bubbleX + 10, bubbleY + 8 + i * leading, 1, C.inkSoft);
   }
 
   // Small stepped tail pointing down toward her head.

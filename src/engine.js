@@ -9,16 +9,80 @@ const canvas = document.getElementById('game');
 let ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+// The backing store is rendered at BACKING_SCALE times the game
+// resolution and all drawing goes through this transform, so game
+// coordinates are unchanged. Pixel art (snapped to integer game pixels)
+// looks identical, but text — especially Chinese glyphs drawn from
+// high-res sources — rasterizes at display resolution instead of being
+// drawn tiny and blown up blurry by CSS scaling.
+const BACKING_SCALE = 2;
+
 
 // ------------------------------------------------------------
 // Tiny bitmap font. Every character is a 5x7 pixel grid.
 // ------------------------------------------------------------
 
 
+// Chinese characters are not in the 5x7 bitmap font; when the language
+// is Chinese they are drawn with the system CJK font instead, with
+// advances measured from that font so layout and wrapping still work.
+// To avoid blurry small-size rendering, each glyph is pre-rendered once
+// at 4x resolution into a cache and downscaled smoothly into the cell.
+function isCjkChar(ch) {
+  const c = String(ch).codePointAt(0) || 0;
+  return c >= 0x2e80;
+}
+
+const CJK_FONT_STACK = '"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Noto Sans SC",sans-serif';
+function cjkFont(scale) {
+  return `${Math.round(10 * scale)}px ${CJK_FONT_STACK}`;
+}
+
+const CJK_SS = 4; // supersample factor for cached glyphs
+const cjkGlyphCache = new Map();
+function cjkGlyph(ch, scale, color) {
+  const key = `${ch}|${scale}|${color}`;
+  let g = cjkGlyphCache.get(key);
+  if (g) return g;
+  const font = `${Math.round(10 * scale * CJK_SS)}px ${CJK_FONT_STACK}`;
+  ctx.font = font;
+  const inkW = ctx.measureText(ch).width;
+  const srcPadX = Math.ceil(4 * scale);
+  const srcW = Math.ceil(inkW + srcPadX * 2);
+  const srcH = Math.ceil(12 * scale * CJK_SS);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, srcW);
+  c.height = srcH;
+  const gtx = c.getContext('2d');
+  gtx.font = font;
+  gtx.textBaseline = 'top';
+  gtx.fillStyle = color;
+  gtx.fillText(ch, srcPadX, Math.ceil(2 * scale * CJK_SS));
+  g = {
+    canvas: c,
+    destW: srcW / CJK_SS,
+    destH: srcH / CJK_SS,
+    offsetX: -srcPadX / CJK_SS,
+    offsetY: -2 * scale,
+  };
+  cjkGlyphCache.set(key, g);
+  return g;
+}
+
+function charAdvance(ch, scale, tracking) {
+  if (isCjkChar(ch)) {
+    ctx.font = cjkFont(scale);
+    return ctx.measureText(ch).width + tracking * scale;
+  }
+  return (5 + tracking) * scale;
+}
+
 function textWidth(text, scale = 1, tracking = 1) {
   const s = String(text).toUpperCase();
   if (!s.length) return 0;
-  return s.length * (5 + tracking) * scale - tracking * scale;
+  let width = 0;
+  for (const ch of s) width += charAdvance(ch, scale, tracking);
+  return width - tracking * scale;
 }
 
 function drawGlyphLine(ch, x, y, scale, color) {
@@ -62,9 +126,19 @@ function drawText(text, x, y, scale = 1, color = C.cream, opts = {}) {
 }
 
 function drawTextRaw(s, x, y, scale, tracking, color) {
-  const step = (5 + tracking) * scale;
-  for (let i = 0; i < s.length; i++) {
-    drawGlyphLine(s[i], x + i * step, y, scale, color);
+  let cx = x;
+  for (const ch of s) {
+    if (isCjkChar(ch)) {
+      const g = cjkGlyph(ch, scale, color);
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(g.canvas, cx + g.offsetX, y + scale + g.offsetY, g.destW, g.destH);
+      ctx.imageSmoothingEnabled = prevSmooth;
+      cx += charAdvance(ch, scale, tracking);
+    } else {
+      drawGlyphLine(ch, cx, y, scale, color);
+      cx += (5 + tracking) * scale;
+    }
   }
 }
 
@@ -178,8 +252,9 @@ function resizeCanvas() {
   H = 360;
   W = viewAspect > 16 / 9 ? Math.min(960, Math.round(H * viewAspect)) : 640;
   TRAY_Y = 290;
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * BACKING_SCALE;
+  canvas.height = H * BACKING_SCALE;
+  ctx.setTransform(BACKING_SCALE, 0, 0, BACKING_SCALE, 0, 0);
   ctx.imageSmoothingEnabled = false;
   if (typeof clampCamera === 'function') clampCamera();
   const scale = Math.min(window.innerWidth / W, window.innerHeight / H);

@@ -11,6 +11,31 @@ function addButton(x, y, w, h, action, opts = {}) {
   ui.push({ x, y, w, h, action, ...opts });
 }
 
+// Volume sliders register their hit rect here each frame (rebuilt with the
+// button list in render); main.js turns presses and drags on them into
+// 0..1 ratios passed to the `set` callback.
+let volumeSliders = [];
+function drawVolumeSlider(x, y, w, label, ratio, onChange) {
+  const r = clamp(ratio, 0, 1);
+  drawText(label, x, y, 1, C.cream, { shadow: '#3c2516' });
+  drawText(`${Math.round(r * 100)}%`, x + w, y, 1, C.goldLight, { align: 'right', shadow: '#3c2516' });
+  const by = y + 11;
+  const bh = 10;
+  px(x - 1, by - 1, w + 2, bh + 2, OUTLINE);
+  px(x, by, w, bh, C.woodDeep);
+  const fw = Math.round(w * r);
+  if (fw > 0) {
+    px(x, by, fw, bh, C.gold);
+    px(x, by, fw, 2, C.goldLight);
+  }
+  // Knob riding the fill edge.
+  const kx = clamp(x + fw - 3, x - 2, x + w - 4);
+  px(kx, by - 3, 7, bh + 6, C.woodDark);
+  px(kx + 1, by - 2, 5, bh + 4, C.woodLight);
+  px(kx + 3, by - 2, 1, bh + 4, C.cream2);
+  volumeSliders.push({ x: x - 4, y: by - 6, w: w + 8, h: bh + 12, trackX: x, trackW: w, set: onChange });
+}
+
 // Fixed layouts shared by drawing and pointer hit-testing.
 const HOTBAR_LAYOUT = { x: 210, y: 300, w: 40, h: 44, step: 44 };
 // Dock-left area geometry (Grandma sits on top of it; holds the SHOP button).
@@ -139,6 +164,9 @@ function drawButton(x, y, w, h, label, action, opts = {}) {
   const edge = opts.outline || (disabled ? T.ui.buttonDisabledEdge : opts.primary ? C.goldDark : C.woodDark);
   const top = disabled ? T.ui.buttonDisabledTop : hover ? T.ui.buttonTop : C.woodLight;
   const scale = opts.scale || 1;
+  // Chinese glyphs sit in a taller cell than the 7px Latin font; centre
+  // on the taller cell so CJK labels sit strictly centred in the button.
+  const textH = [...String(label)].some(isCjkChar) ? 10 * scale : 7 * scale;
 
   px(x + 2, y + 3, w, h, 'rgba(24, 16, 11, 0.28)');
   px(x, y, w, h, edge);
@@ -152,7 +180,7 @@ function drawButton(x, y, w, h, label, action, opts = {}) {
     px(x + w - 7, y + 5, 2, 2, C.goldLight);
   }
   const textColor = disabled ? T.ui.buttonDisabledText : opts.textColor || C.cream;
-  drawText(label, x + w / 2, y + Math.floor((h - 7 * scale) / 2) + (hover && !disabled ? 1 : 0), scale, textColor, {
+  drawText(label, x + w / 2, y + Math.floor((h - textH) / 2) + (hover && !disabled ? 1 : 0), scale, textColor, {
     align: 'center',
     shadow: disabled ? null : 'rgba(48, 29, 17, 0.7)',
   });
@@ -475,11 +503,12 @@ function drawHUD(game, sky) {
   px(clockBox.x + 2, clockBox.y + 2, clockBox.w - 4, 2, 'rgba(210, 173, 112, 0.16)');
   drawSkyIcon(clockBox.x + 6, 14, sky.phase);
   const clockCenterX = clockBox.x + 45;
-  drawText(sky.clock, clockCenterX, 10, 1, sky.night ? '#dbe7f2' : C.cream, {
+  drawText(sky.clock, clockCenterX, 15, 1, sky.night ? '#dbe7f2' : C.cream, {
     align: 'center', shadow: '#2c2119',
   });
-  drawText(WORDS.hud.day(sky.day), clockCenterX, 20, 1, C.cream2, {
-    align: 'center', shadow: 'rgba(47, 32, 22, 0.8)',
+  // Day count sits plainly to the right of the clock box (no plaque).
+  drawText(WORDS.hud.day(sky.day), clockBox.x + clockBox.w + 6, 15, 1, C.cream2, {
+    shadow: 'rgba(47, 32, 22, 0.8)',
   });
 
   // Water meter just left of the clock: droplet icon and a filled bar that

@@ -22,6 +22,7 @@ let toast = null;
 let globalTime = 0;
 let drag = null;
 let wellHeld = false;
+let waterDropTimer = 0;
 
 
 // Small living things in the countryside. Butterflies and fireflies are the
@@ -30,6 +31,93 @@ const ambient = {
   particles: [],
   tips: { tree: false },
 };
+
+// ------------------------------------------------------------
+// Wild coin: a spinning prize that only spawns while the player is out
+// of the farm (title screen / game closed). It then waits in the forest
+// where it landed until the player returns and clicks to collect it.
+// The schedule is timestamp-based, so time spent away counts too.
+// ------------------------------------------------------------
+const WILD_COIN_KEY = 'grandmas-flowers-wild-coin';
+const WILD_COIN_MIN_DELAY = 120000;   // 2 minutes
+const WILD_COIN_MAX_DELAY = 300000;   // 5 minutes
+let wildCoin = null;
+let wildCoinNextAt = 0;
+try {
+  const saved = JSON.parse(localStorage.getItem(WILD_COIN_KEY) || 'null');
+  if (saved) {
+    wildCoin = saved.coin || null;
+    wildCoinNextAt = saved.nextAt || 0;
+  }
+} catch (e) { /* storage unavailable: start fresh */ }
+
+function saveWildCoin() {
+  try {
+    localStorage.setItem(WILD_COIN_KEY, JSON.stringify({ coin: wildCoin, nextAt: wildCoinNextAt }));
+  } catch (e) { /* ignore */ }
+}
+
+function scheduleNextWildCoin() {
+  wildCoinNextAt = Date.now() + WILD_COIN_MIN_DELAY
+    + Math.random() * (WILD_COIN_MAX_DELAY - WILD_COIN_MIN_DELAY);
+  saveWildCoin();
+}
+
+function spawnWildCoin() {
+  // Land near a random forest tree anywhere in the world (including the
+  // east and south meadow), but never inside the fenced beds or cottage.
+  for (let tries = 0; tries < 12; tries++) {
+    const tree = GAME_TREES[Math.floor(Math.random() * GAME_TREES.length)];
+    const x = clamp(Math.round(tree.x + (Math.random() - 0.5) * 52), 12, WORLD_W - 12);
+    const y = clamp(Math.round(tree.y + (Math.random() - 0.5) * 14), HUD_H + 12, WORLD_H - 8);
+    const inFarm = x > FARM.x - 26 && x < FARM.x + FARM.width + 26
+      && y > FARM.y - 24 && y < FARM.y + FARM.height + 16;
+    const inCottage = x > 24 && x < 150 && y > 40 && y < 145;
+    if (inFarm || inCottage) continue;
+    wildCoin = { x, y, amount: 20 + Math.floor(Math.random() * 31) };
+    saveWildCoin();
+    return;
+  }
+}
+
+function updateWildCoin() {
+  if (wildCoin) return;
+  if (state.scene === 'playing') return; // spawns only while out of the farm
+  if (!wildCoinNextAt) { scheduleNextWildCoin(); return; }
+  if (Date.now() >= wildCoinNextAt) spawnWildCoin();
+}
+
+function wildCoinAt(x, y) {
+  return wildCoin && Math.hypot(x - wildCoin.x, y - (wildCoin.y - 7)) <= 11 ? wildCoin : null;
+}
+
+function collectWildCoin() {
+  if (!wildCoin || !state.game) return false;
+  const amount = wildCoin.amount;
+  state.game.coins += amount;
+  burstHarvest(state.game, wildCoin.x, wildCoin.y - 6, amount);
+  wildCoin = null;
+  scheduleNextWildCoin();
+  saveGameState();
+  return true;
+}
+
+function drawWildCoin(time) {
+  if (!wildCoin) return;
+  const x = wildCoin.x;
+  const y = wildCoin.y - 7 - (Math.sin(time * 2.2 + x * 0.1) > 0 ? 0 : 1);
+  pixelEllipse(x, y, 11, 11, 'rgba(255, 227, 154, 0.20)');
+  drawCoin(x - 7, y - 7, 1);
+  // Twinkling sparkles so the prize catches the eye.
+  if (Math.sin(time * 2.7 + x * 0.3) > 0.55) {
+    px(x + 9, y - 10, 1, 5, C.cream);
+    px(x + 7, y - 8, 5, 1, C.cream);
+  }
+  if (Math.sin(time * 3.4 + x * 0.7) > 0.75) {
+    px(x - 11, y + 3, 1, 3, C.goldLight);
+    px(x - 12, y + 4, 3, 1, C.goldLight);
+  }
+}
 
 function addAmbientParticle(p) {
   if (ambient.particles.length > 150) ambient.particles.shift();
@@ -219,6 +307,13 @@ function isNightAt(ms) {
   return hour >= 19 || hour < 6;
 }
 
+// Grandma's hours: she is asleep (and the cottage lights are out) from
+// 21:00 until 07:00. No visits during that window; Zs drift from the
+// house chimney while she sleeps.
+function isSleepHour(hour) {
+  return hour >= 21 || hour < 7;
+}
+
 // The time a plant would have spent growing between two moments, with the
 // night hours counted at the slower overnight rate. Anything longer than a
 // day is capped because it is already more than enough to finish every flower.
@@ -316,6 +411,7 @@ function selectHotbarSlot(slot) {
   if (slot < 0 || slot >= HOTBAR_SLOTS) return;
   grannyPlayerActive(game);
   game.selectedSlot = slot;
+  saveGameState();
   const id = hotbarItem(game, slot);
   if (!id) {
     showToast(WORDS.toasts.emptySlot(slot + 1), 1.6);
@@ -435,7 +531,12 @@ function handleClick(x, y) {
   const buttons = ui;
   for (let i = buttons.length - 1; i >= 0; i--) {
     if (pointInRect(x, y, buttons[i])) {
-      if (buttons[i].action) buttons[i].action();
+      if (buttons[i].action) {
+        // Button click sound: real buttons only — not panel blockers or
+        // disabled buttons, and never for field/plot/tree clicks below.
+        if (!buttons[i].blocker && !buttons[i].disabled) playButtonClick();
+        buttons[i].action();
+      }
       return;
     }
   }
@@ -451,6 +552,7 @@ function handleClick(x, y) {
   // Buttons above are screen-space; the field itself is world-space.
   const wx = x + camera.x;
   const wy = y + camera.y;
+  if (wildCoinAt(wx, wy)) { collectWildCoin(); return; }
   const index = plotAt(wx, wy);
   if (index < 0) {
     handleAmbientClick(wx, wy, 'game');
@@ -512,7 +614,7 @@ function handleClick(x, y) {
     const spec = SPECIES[type];
     burstDirt(game, r.x + r.w / 2, r.y + 29);
     game.floaters.push({
-      text: `${spec.name} PLANTED`, x: r.x + r.w / 2, y: r.y - 2,
+      text: WORDS.hud.planted(spec.name), x: r.x + r.w / 2, y: r.y - 2,
       life: 1.5, max: 1.5, color: C.cream,
     });
     const grannySpoke = rescued && showGranny('happy', WORDS.granny.spareSeed, {
@@ -544,7 +646,7 @@ function handleClick(x, y) {
   if (!plot.plant.watered) {
     if (waterAmount(game) < WATER.waterCost) {
       game.floaters.push({
-        text: 'NO WATER', x: r.x + r.w / 2, y: r.y - 2,
+        text: WORDS.hud.noWater, x: r.x + r.w / 2, y: r.y - 2,
         life: 1.5, max: 1.5, color: C.waterLight,
       });
       return;
@@ -719,6 +821,20 @@ function spawnLeaves(tree, count = 12, clickX = null, clickY = null) {
   }
 }
 
+// Rare reward for rustling: 1 in 300 canopy clicks startles a bird out
+// of the leaves and it flaps away across the meadow.
+function spawnBird(tree, x, y) {
+  const dir = Math.random() < 0.5 ? -1 : 1;
+  addAmbientParticle({
+    type: 'bird', x, y,
+    vx: dir * (34 + Math.random() * 30),
+    vy: -26 - Math.random() * 22,
+    gravity: -6, drag: 0.12, life: 3.4, max: 3.4,
+    flap: Math.random() * 6.28,
+    color: [C.blue, C.pink, C.cream, C.grassLight][Math.floor(Math.random() * 4)],
+  });
+}
+
 function noteAmbientTip(kind, text) {
   if (state.scene !== 'playing' || ambient.tips[kind]) return;
   ambient.tips[kind] = true;
@@ -729,6 +845,8 @@ function handleAmbientClick(x, y, scene) {
   const tree = treeAt(x, y, scene);
   if (tree) {
     spawnLeaves(tree, 14, x, y);
+    playRustleSound();
+    if (Math.random() < 1 / 300) spawnBird(tree, x, y);
     noteAmbientTip('tree', WORDS.toasts.treeTip);
     return true;
   }
@@ -737,8 +855,24 @@ function handleAmbientClick(x, y, scene) {
 }
 
 function ambientHoverInfo(x, y, scene) {
+  if (scene === 'game' && wildCoinAt(x, y)) return { kind: 'harvest', text: WORDS.tooltips.wildCoin };
   if (treeAt(x, y, scene)) return { kind: 'tree', text: WORDS.tooltips.rustle };
   return null;
+}
+
+// While Grandma sleeps (21:00-07:00) little Zs drift out of the cottage
+// chimney and float up into the night, mimicking her snoring inside.
+function spawnSleepZ() {
+  const c = GAME_COTTAGE;
+  addAmbientParticle({
+    type: 'z',
+    x: c.x + 72 * c.s + Math.random() * 8,
+    y: c.y + 26 * c.s,
+    vx: 5 + Math.random() * 7,
+    vy: -11 - Math.random() * 6,
+    gravity: 0, drag: 0.95, life: 3.2, max: 3.2, size: 1,
+    color: Math.random() < 0.5 ? C.cream : '#b9d3f0',
+  });
 }
 
 function drawAmbientParticles() {
@@ -752,6 +886,36 @@ function drawAmbientParticles() {
       for (let i = 0; i < steps; i++) {
         const a = (i / steps) * Math.PI * 2;
         px(Math.round(p.x + Math.cos(a) * r), Math.round(p.y + Math.sin(a) * r * p.squash), 2, 1, p.color);
+      }
+    } else if (p.type === 'z') {
+      // Pixel Z that grows as it drifts up and fades.
+      const prog = 1 - clamp(p.life / p.max, 0, 1);
+      const sz = prog < 0.35 ? 1 : prog < 0.75 ? 2 : 3;
+      const bx = Math.round(p.x + Math.sin(globalTime * 2 + p.y * 0.2) * 2);
+      const by = Math.round(p.y);
+      const rows = ['11111', '00010', '00100', '01000', '11111'];
+      for (let rr = 0; rr < 5; rr++) {
+        for (let cc = 0; cc < 5; cc++) {
+          if (rows[rr][cc] === '1') px(bx + cc * sz, by + rr * sz, sz, sz, p.color);
+        }
+      }
+    } else if (p.type === 'bird') {
+      const flap = Math.sin(globalTime * 16 + p.flap) > 0;
+      const dir = p.vx >= 0 ? 1 : -1;
+      const bx = Math.round(p.x);
+      const by = Math.round(p.y);
+      // Tail, body and head in the flight direction, beak pointing ahead.
+      px(bx - dir * 5, by - 1, 3, 1, p.color);
+      px(bx - dir * 2, by - 1, 5, 3, p.color);
+      px(bx + dir * 3, by - 2, 2, 2, p.color);
+      px(bx + dir * 3, by - 1, 1, 1, OUTLINE);
+      px(bx + dir * 5, by - 1, 2, 1, C.gold);
+      // Wing beats up and down.
+      if (flap) {
+        px(bx - dir, by - 4, 4, 2, p.color);
+        px(bx - dir * 3, by - 5, 2, 1, p.color);
+      } else {
+        px(bx - dir, by + 2, 4, 2, p.color);
       }
     } else if (p.type === 'leaf' || p.type === 'feather') {
       const flip = Math.sin(globalTime * 9 + p.x) > 0;
@@ -767,11 +931,24 @@ function drawAmbientParticles() {
 // Update non-game UI timers and world clock.
 function update(dt) {
   globalTime += dt;
-  // Holding the well refills the water meter (droplets splash off the bucket).
-  if (wellHeld && state.scene === 'playing' && !state.overlay && state.game) {
+  // Holding the well refills the water meter (droplets splash off the
+  // bucket) to the sound of the windlass spinning; the spin stops the
+  // moment the well is released.
+  // A full meter stops the well entirely: no refill, no spin, no splashes.
+  const refilling = wellHeld && state.scene === 'playing' && !state.overlay && state.game
+    && waterAmount(state.game) < WATER.max;
+  if (refilling) {
     const game = state.game;
-    game.water = Math.min(WATER.max, waterAmount(game) + WATER.refillPerSecond * dt);
-    if (Math.random() < dt * 7) {
+    const beforeWater = waterAmount(game);
+    game.water = Math.min(WATER.max, beforeWater + WATER.refillPerSecond * dt);
+    if (beforeWater < WATER.max && game.water >= WATER.max) {
+      game.floaters.push({ text: WORDS.hud.full, x: WELL.x + WELL.w / 2, y: WELL.y - 8, life: 1.2, max: 1.2, color: C.waterLight });
+    }
+    // Droplets on a steady timer (not a dice roll) so holding the well
+    // always shows splashes — including at a full meter.
+    waterDropTimer += dt;
+    while (waterDropTimer >= 0.14) {
+      waterDropTimer -= 0.14;
       addAmbientParticle({
         type: 'drop',
         x: WELL.x + WELL.w / 2 + (Math.random() - 0.5) * 8,
@@ -782,6 +959,7 @@ function update(dt) {
       });
     }
   }
+  updateWaterSound(refilling);
   // The garden keeps running behind the Settings panel; only the shop,
   // inventory and help overlays hold the simulation.
   if (state.scene === 'playing' && (!state.overlay || state.overlay === 'settings')) {
@@ -792,6 +970,13 @@ function update(dt) {
     }
   }
   updateAmbient(dt);
+  updateWildCoin();
+  // Sleeping Grandma: Zs from the cottage chimney between 21:00 and 07:00.
+  if (state.scene === 'playing' && state.game
+    && isSleepHour(getSkyState(state.game).hour)
+    && Math.random() < dt * 2.4) {
+    spawnSleepZ();
+  }
   updateGranny(dt);
 }
 

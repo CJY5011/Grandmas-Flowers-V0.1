@@ -22,8 +22,9 @@ const HOURS_PER_SECOND = 24 / DAY_SECONDS;
 // Automatic progress saving (browser localStorage).
 const SAVE = {
   key: 'grandmas-flowers-save',
+  backupKey: 'grandmas-flowers-save-backup',
   version: 4,
-  autosaveSeconds: 5,
+  autosaveSeconds: 1,
 };
 
 const FARM = {

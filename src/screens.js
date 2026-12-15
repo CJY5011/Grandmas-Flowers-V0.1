@@ -8,7 +8,7 @@ function drawMenuSign(time) {
   const x = Math.round(W / 2) - 175;
   const y = 25;
   const w = 350;
-  const h = 92;
+  const h = 72;
 
   // Hanging posts peeking out behind the sign.
   px(x + 32, y - 31, 9, 42, C.woodDark);
@@ -32,20 +32,25 @@ function drawMenuSign(time) {
     }
   }
 
-  drawText(WORDS.menu.brand, x + w / 2, y + 17, 1, C.cream2, {
-    align: 'center', shadow: 'rgba(49, 29, 17, 0.8)', tracking: 4,
-  });
-  drawText(WORDS.menu.title, x + w / 2, y + 30, 3, C.cream, {
-    align: 'center', shadow: '#5b3820', outline: '#382317', tracking: 1,
-  });
-  drawText(WORDS.menu.subtitle, x + w / 2, y + 62, 1, C.goldLight, {
-    align: 'center', shadow: 'rgba(49, 29, 17, 0.75)', tracking: 2,
-  });
+  if (currentLanguage === 'zh') {
+    // Chinese title sits on ONE horizontal line across the board,
+    // sized to fill it: 奶奶的花 at scale 5 (~270px of the 350px board).
+    drawText('奶奶的花', x + w / 2, y + 14, 5, C.cream, {
+      align: 'center', shadow: '#5b3820', outline: '#382317', tracking: 1,
+    });
+  } else {
+    drawText(WORDS.menu.brand, x + w / 2, y + 15, 1, C.cream2, {
+      align: 'center', shadow: 'rgba(49, 29, 17, 0.8)', tracking: 4,
+    });
+    drawText(WORDS.menu.title, x + w / 2, y + 27, 3, C.cream, {
+      align: 'center', shadow: '#5b3820', outline: '#382317', tracking: 1,
+    });
+  }
 
   // Painted daisies on the sign corners.
   const flowers = [
-    [x + 22, y + 40], [x + w - 27, y + 40],
-    [x + 39, y + 74], [x + w - 43, y + 74],
+    [x + 22, y + 34], [x + w - 27, y + 34],
+    [x + 39, y + 58], [x + w - 43, y + 58],
   ];
   for (const [fx, fy] of flowers) {
     px(fx, fy, 2, 2, C.cream);
@@ -63,32 +68,58 @@ function drawMenuSign(time) {
   px(x + 12, y + h - 7, 4, 2 + sway, C.leaf);
 }
 
+function drawLanguagePrompt() {
+  // One-time first-run choice, shown in place of the menu buttons until
+  // the player picks English or 中文 (see languageChosen in words.js).
+  // Bilingual on purpose: it must be readable before any choice is made.
+  const w = 300;
+  const h = 118;
+  const x = Math.round(W / 2) - w / 2;
+  const y = 132;
+  addButton(x, y, w, h, null, { blocker: true });
+  drawWoodPanel(x, y, w, h, { primary: true, border: '#332116' });
+  drawText('Choose your language', W / 2, y + 12, 2, C.cream, {
+    align: 'center', shadow: '#3c2516', outline: 'rgba(45, 28, 17, 0.5)',
+  });
+  drawText('选择你的语言', W / 2, y + 33, 2, C.cream2, {
+    align: 'center', shadow: '#3c2516',
+  });
+  drawButton(x + 24, y + 62, 118, 34, 'ENGLISH', () => chooseLanguage('en'), { primary: true, scale: 2 });
+  drawButton(x + w - 142, y + 62, 118, 34, '中文', () => chooseLanguage('zh'), { primary: true, scale: 2 });
+}
+
 function drawMenuUI() {
-  const primaryLabel = state.menuHasGame ? WORDS.menu.resume : WORDS.menu.start;
-  const primaryAction = state.menuHasGame ? resumeFarm : newGame;
-  const y1 = state.menuHasGame ? 168 : 176;
-  const y2 = y1 + 38;
+  if (!languageChosen) {
+    drawLanguagePrompt();
+  } else {
+    const primaryLabel = state.menuHasGame ? WORDS.menu.resume : WORDS.menu.start;
+    const primaryAction = state.menuHasGame ? resumeFarm : newGame;
+    const y1 = state.menuHasGame ? 168 : 176;
+    const y2 = y1 + 38;
 
-  drawButton(Math.round(W / 2) - 80, y1, 160, 26, primaryLabel, primaryAction, {
-    primary: true,
-  });
-
-  drawButton(Math.round(W / 2) - 68, y2, 136, 24, WORDS.menu.howTo, () => openHelp('menu'), {
-    textColor: C.cream2,
-  });
-
-  if (state.menuHasGame) {
-    drawText(WORDS.menu.waiting, W / 2, 246, 1, C.cream2, {
-      align: 'center', shadow: 'rgba(36, 34, 20, 0.8)', tracking: 1,
+    drawButton(Math.round(W / 2) - 80, y1, 160, 26, primaryLabel, primaryAction, {
+      primary: true,
     });
+
+    drawButton(Math.round(W / 2) - 68, y2, 136, 24, WORDS.menu.howTo, () => openHelp('menu'), {
+      textColor: C.cream2,
+    });
+
+    if (state.menuHasGame) {
+      drawText(WORDS.menu.waiting, W / 2, 246, 1, C.cream2, {
+        align: 'center', shadow: 'rgba(36, 34, 20, 0.8)', tracking: 1,
+      });
+    }
   }
 
   drawText(WORDS.menu.version, 16, H - 14, 1, 'rgba(240, 228, 195, 0.62)', {
     shadow: 'rgba(27, 35, 20, 0.75)',
   });
-  drawText(state.menuHasGame ? WORDS.menu.pressEnterContinue : WORDS.menu.pressEnter, W - 16, H - 14, 1, 'rgba(240, 228, 195, 0.62)', {
-    align: 'right', shadow: 'rgba(27, 35, 20, 0.75)',
-  });
+  if (languageChosen) {
+    drawText(state.menuHasGame ? WORDS.menu.pressEnterContinue : WORDS.menu.pressEnter, W - 16, H - 14, 1, 'rgba(240, 228, 195, 0.62)', {
+      align: 'right', shadow: 'rgba(27, 35, 20, 0.75)',
+    });
+  }
 }
 
 function drawMenu(time) {
@@ -99,6 +130,10 @@ function drawMenu(time) {
 
 function drawNightLights(game, sky, time) {
   if (!sky.night) return;
+
+  // House lights go out at 21:00 while Grandma sleeps. The moonflower
+  // lanterns and fireflies below are not house lights and stay on.
+  if (sky.hour < 21) {
 
   // Cottage windows throw a soft, warm pool onto the wall and flower boxes.
   // The cottage itself is already drawn with its lit glass; these extra layers
@@ -144,6 +179,20 @@ function drawNightLights(game, sky, time) {
   p(44, 51, 5, 3, '#f5c66f');
   p(51, 51, 5, 3, '#f5c66f');
   ctx.globalAlpha = 1;
+  }
+
+  // Fence-corner lanterns share the house lights' window (19:00-21:00):
+  // warm halos over roads and beds while lit, dark after bedtime.
+  if (sky.hour < 21) {
+    for (const lamp of FARM_LAMPS) {
+      const ly = lamp.y - 10;
+      ctx.globalAlpha = 0.10;
+      pixelEllipse(lamp.x, ly, 20, 15, '#ffd678');
+      ctx.globalAlpha = 0.12;
+      pixelEllipse(lamp.x, ly, 12, 9, '#ffe39a');
+      ctx.globalAlpha = 1;
+    }
+  }
 
   // Moonflowers become lanterns after dark.
   for (let i = 0; i < game.plots.length; i++) {
@@ -418,12 +467,16 @@ function drawSettingsOverlay() {
   px(x + 30, 86, 240, 1, 'rgba(247, 235, 200, 0.14)');
 
   if (onSoundPage) {
-    // Sound page: music is the only option for now; more volume controls
-    // (effects, ambience) will slot in here later.
-    drawButton(x + 36, 118, 228, 26, musicMuted ? WORDS.settings.musicOff : WORDS.settings.musicOn, () => {
-      toggleMusicMute();
-    }, { primary: true, outline: OUTLINE });
-    drawButton(x + 36, 166, 228, 24, WORDS.settings.back, () => { state.settingsPage = 'main'; }, {
+    // Controls page: MUSIC and MASTER VOLUME bars, the language switch,
+    // and save export/import codes (carry a save across reinstalls).
+    drawVolumeSlider(x + 36, 90, 228, WORDS.settings.music, musicVolume, (r) => setMusicVolume(r));
+    drawVolumeSlider(x + 36, 122, 228, WORDS.settings.masterVolume, masterVolume, (r) => setMasterVolume(r));
+    drawButton(x + 36, 150, 228, 24, `${WORDS.settings.language} • ${currentLanguage === 'zh' ? '中文' : 'ENGLISH'}`, () => {
+      chooseLanguage(currentLanguage === 'zh' ? 'en' : 'zh');
+    }, { outline: OUTLINE });
+    drawButton(x + 36, 180, 110, 24, WORDS.settings.exportSave, () => openSavePanel('export'), { outline: OUTLINE });
+    drawButton(x + 154, 180, 110, 24, WORDS.settings.importSave, () => openSavePanel('import'), { outline: OUTLINE });
+    drawButton(x + 36, 210, 228, 22, WORDS.settings.back, () => { state.settingsPage = 'main'; }, {
       outline: OUTLINE,
     });
     return;
@@ -452,6 +505,7 @@ function drawSettingsOverlay() {
 // ------------------------------------------------------------
 function render() {
   ui = [];
+  volumeSliders = [];
   ctx.clearRect(0, 0, W, H);
 
   if (state.scene === 'menu') {

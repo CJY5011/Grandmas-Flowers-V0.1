@@ -520,6 +520,26 @@ function drawBush(x, baseY, s, time, flowers = false) {
   }
 }
 
+// Lantern mounted on top of a fence corner post: a short mount block
+// over the post tip (tip sits at fenceY-3) carrying a framed glass head.
+// The glass glows warm (gentle flicker) only while `lit` — the same
+// window as the cottage lights, 19:00-21:00 — dark blue-grey otherwise.
+function drawCornerLamp(x, fenceY, lit, time) {
+  const flicker = lit && Math.sin(time * 7 + x * 0.7) > 0.25;
+  const cx = x + 1; // post centre
+  // Mount block bridging the post tip.
+  px(cx - 2, fenceY - 6, 5, 4, OUTLINE);
+  px(cx - 1, fenceY - 6, 3, 3, C.woodDark);
+  // Lantern knob and cap.
+  px(cx - 1, fenceY - 19, 3, 3, OUTLINE);
+  px(cx - 5, fenceY - 16, 11, 3, OUTLINE);
+  px(cx - 4, fenceY - 16, 9, 1, C.woodDeep);
+  // Framed glass over the mount.
+  px(cx - 4, fenceY - 14, 9, 9, OUTLINE);
+  px(cx - 3, fenceY - 13, 7, 7, lit ? (flicker ? '#ffe39a' : '#ffd97a') : '#5d707c');
+  if (lit) px(cx - 1, fenceY - 11, 3, 3, flicker ? '#fff3c4' : '#ffeeb2');
+}
+
 function drawFence(x, y, length, time, vertical = false) {
   const rnd = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
   const segments = Math.ceil(length / 22);

@@ -47,19 +47,40 @@ function drawSun(x, y, radius, time) {
 }
 
 function drawCloud(x, y, s, color = T.sky.cloud.color, shade = T.sky.cloud.shade) {
-  const blobs = [
-    [0, 5, 18, 7], [11, 1, 19, 11], [25, 4, 18, 8], [7, 9, 32, 6],
+  // Towering cumulus inspired by real cloud photos: a broad base of big
+  // puffs, a middle tier, and small cauliflower bumps crowning the top,
+  // with grey shade pooled in the crevices and along the underside and
+  // bright sunlit tops. Drawn as merged passes like the tree canopies:
+  // soft shadow, shade silhouette, crevice shading, lit body, highlights.
+  const puffs = [
+    // Base row: the wide foundation puffs.
+    [16, 34, 11], [34, 28, 14], [54, 30, 15], [72, 28, 13], [86, 36, 10],
+    // Middle tier rising off the base.
+    [26, 18, 10], [46, 12, 13], [64, 16, 11],
+    // Cauliflower bumps on top.
+    [38, 4, 7], [55, 0, 8], [70, 5, 6],
   ];
-  for (const [bx, by, bw, bh] of blobs) {
-    px(x + bx * s, y + (by + 3) * s, bw * s, bh * s, 'rgba(118, 135, 127, 0.25)');
-  }
-  for (const [bx, by, bw, bh] of blobs) {
-    px(x + (bx - 1) * s, y + (by - 1) * s, (bw + 2) * s, (bh + 2) * s, 'rgba(68, 84, 78, 0.42)');
-  }
-  for (const [bx, by, bw, bh] of blobs) {
-    px(x + bx * s, y + by * s, bw * s, bh * s, shade);
-    px(x + (bx + 1) * s, y + (by - 1) * s, (bw - 2) * s, bh * s, color);
-  }
+  const P = (cx, cy, r, fill, grow = 0, ox = 0, oy = 0) => {
+    pixelCircle(x + (cx + ox) * s, y + (cy + oy) * s, Math.max(1, (r + grow) * s), fill);
+  };
+  // Soft drop shadow.
+  for (const [cx, cy, r] of puffs) P(cx, cy, r, 'rgba(90, 104, 112, 0.20)', 3, 3, 6);
+  px(x + 8 * s, y + 38 * s, 78 * s, 9 * s, 'rgba(90, 104, 112, 0.20)');
+  // Shade silhouette (slightly grown) plus the flat base.
+  for (const [cx, cy, r] of puffs) P(cx, cy, r, shade, 2);
+  px(x + 5 * s, y + 33 * s, 80 * s, 10 * s, shade);
+  // Grey shade pooled in the crevices between puffs and at their bases.
+  for (const [cx, cy, r] of puffs) P(cx, cy + r * 0.55, r * 0.52, shade, 1, 1, 2);
+  // Lit body: puffs nudged up-left over the shade.
+  for (const [cx, cy, r] of puffs) P(cx, cy, r, color, 0, -1, -3);
+  px(x + 6 * s, y + 32 * s, 78 * s, 10 * s, color);
+  // Sunlit crowns, then tiny bright bumps for the cauliflower texture.
+  const bright = mix(color, '#ffffff', 0.6);
+  for (const [cx, cy, r] of puffs) P(cx, cy, r * 0.5, bright, 0, -3, -6);
+  for (const [cx, cy, r] of puffs) P(cx - r * 0.3, cy - r * 0.45, r * 0.3, bright, 0, -2, -4);
+  // Darker billowing underside: a shade band plus front-bottom puffs.
+  px(x + 10 * s, y + 41 * s, 70 * s, 2 * s, shade);
+  for (const [cx, cy, r] of puffs.slice(0, 5)) P(cx, cy + r * 0.4, r * 0.45, shade, 0, 1, 4);
 }
 
 // A canopy is drawn as one union of heavily overlapping discs: the outline
@@ -319,6 +340,13 @@ function drawGameBase(time, litCottage = false) {
     },
   });
 
+  // Corner lanterns mounted on the fence posts, drawn late in the sort
+  // so no nearby canopy can bury them; lit with the house (litCottage
+  // carries that window).
+  for (const lamp of FARM_LAMPS) {
+    props.push({ base: lamp.y + (lamp.y < 150 ? 120 : 60), draw: () => drawCornerLamp(lamp.x, lamp.y, litCottage, time) });
+  }
+
   props.push({
     base: WELL.y + WELL.h,
     draw: () => drawWell(
@@ -376,7 +404,8 @@ function drawFarm(game, sky, time) {
   // offset. Screen-fixed effects (the day tint) come after the restore.
   ctx.save();
   ctx.translate(-camera.x, -camera.y);
-  drawGameBase(time, sky.night);
+  drawGameBase(time, sky.night && sky.hour < 21);
+  drawWildCoin(time);
 
   // Soil beds and flowers, front rows correctly overlapping back rows.
   for (let row = 0; row < FARM.rows; row++) {
@@ -622,10 +651,10 @@ function drawMenuBackground(time) {
   dither(0, 0, W, 160, 'rgba(255, 255, 255, 0.09)', 5, 1);
 
   drawSun(507, 51, 18, time);
-  // Slowly drifting clouds.
-  const cloud1 = ((time * 3.4 + 40) % 780) - 100;
-  const cloud2 = ((time * 2.1 + 470) % 850) - 100;
-  const cloud3 = ((time * 1.5 + 240) % 900) - 100;
+  // Slowly drifting clouds (speeds reduced 70% from the original).
+  const cloud1 = ((time * 1.02 + 40) % 880) - 110;
+  const cloud2 = ((time * 0.63 + 470) % 940) - 110;
+  const cloud3 = ((time * 0.45 + 240) % 980) - 110;
   drawCloud(cloud1, 35, 1.2);
   drawCloud(cloud2, 77, 0.8, T.sky.cloud.far, T.sky.cloud.farShade);
   drawCloud(cloud3, 111, 0.55, T.sky.cloud.far, T.sky.cloud.farShade);

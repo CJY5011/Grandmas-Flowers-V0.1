@@ -10,6 +10,17 @@
 
 const GAME_COTTAGE = { x: 32, y: 48, s: 0.88 };
 
+// Lanterns mounted on top of the four corner posts of the farm fence
+// (corner posts at x 157 and 465; fence runs at y 76 and 224, post tips
+// at y-3). They light with the house (19:00-21:00) and go out when
+// Grandma sleeps. x is the post's left edge, y the fence run's y.
+const FARM_LAMPS = [
+  { x: 157, y: 76 },
+  { x: 465, y: 76 },
+  { x: 157, y: 224 },
+  { x: 465, y: 224 },
+];
+
 // Trees around the title-screen meadow.
 const MENU_TREES = [
   { x: 8, y: 202, s: 1.4, v: 'oak' },
