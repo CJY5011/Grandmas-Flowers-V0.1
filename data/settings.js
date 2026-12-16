@@ -72,7 +72,7 @@ const GRANNY = {
 
 // What a brand-new farm starts with.
 const STARTING = {
-  coins: 30,
+  coins: 10,
   seeds: { daisy: 2, tulip: 1, lavender: 0, sunflower: 0, rose: 0, moonflower: 0 },
   tilledPlots: 6,
   plants: [

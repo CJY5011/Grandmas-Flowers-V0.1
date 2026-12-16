@@ -162,6 +162,10 @@ const TEXTURES = {
     sunflower: { petal: '#f1c44c', petalShade: '#c68b2c', center: '#71452a', accent: '#ffe07b' },
     rose: { petal: '#d65b64', petalShade: '#8f3548', center: '#f09a8b', accent: '#f4b0a0' },
     moonflower: { petal: '#d5e7f2', petalShade: '#83a9c9', center: '#f5dc8b', accent: '#fdf8df' },
+    poppy: { petal: '#e85d3c', petalShade: '#b73e26', center: '#2e2430', accent: '#ffb27a' },
+    iris: { petal: '#7a5fd0', petalShade: '#54398f', center: '#f2c14e', accent: '#cbb8ff' },
+    hydrangea: { petal: '#7fb2dd', petalShade: '#4f7fb3', center: '#dceeff', accent: '#bcd9f5' },
+    orchid: { petal: '#e58ac0', petalShade: '#b3558f', center: '#fff0f7', accent: '#ffd7ec' },
   },
 
   sky: {

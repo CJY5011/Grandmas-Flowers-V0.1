@@ -263,9 +263,9 @@ function drawShop(game) {
   px(40, 65, 560, 1, 'rgba(200, 150, 95, 0.18)');
 
   const cardW = 274;
-  const cardH = 76;
+  const cardH = 46;
   const xs = [40, 326];
-  const ys = [72, 155, 238];
+  const ys = [72, 122, 172, 222, 272];
   for (let i = 0; i < SEED_ORDER.length; i++) {
     const type = SEED_ORDER[i];
     const spec = SPECIES[type];
@@ -292,20 +292,20 @@ function drawShop(game) {
     }
 
     // Centered flower portrait.
-    const wx = cx + 9;
-    const wy = cy + 14;
-    px(wx, wy, 48, 48, OUTLINE);
-    px(wx + 1, wy + 1, 46, 46, '#6b4529');
-    px(wx + 3, wy + 3, 42, 42, '#241811');
-    px(wx + 4, wy + 4, 40, 1, 'rgba(255, 223, 155, 0.08)');
-    dither(wx + 4, wy + 5, 40, 38, 'rgba(130, 88, 54, 0.14)', 4, 1);
-    drawFlowerIcon(type, wx + 5, wy + 3, 2);
-    px(wx, wy + 47, 48, 1, 'rgba(255, 223, 155, 0.14)');
+    const wx = cx + 6;
+    const wy = cy + 5;
+    px(wx, wy, 36, 36, OUTLINE);
+    px(wx + 1, wy + 1, 34, 34, '#6b4529');
+    px(wx + 3, wy + 3, 30, 30, '#241811');
+    px(wx + 4, wy + 4, 28, 1, 'rgba(255, 223, 155, 0.08)');
+    dither(wx + 4, wy + 5, 28, 26, 'rgba(130, 88, 54, 0.14)', 4, 1);
+    drawFlowerIcon(type, wx + 3, wy + 3, 1.6);
+    px(wx, wy + 35, 36, 1, 'rgba(255, 223, 155, 0.14)');
 
-    drawText(spec.name, cx + 68, cy + 8, 1, C.cream, { shadow: 'rgba(31, 22, 15, 0.8)', tracking: 2 });
-    drawText(spec.blurb, cx + 68, cy + 22, 1, 'rgba(232, 216, 178, 0.7)');
-    drawText(WORDS.shop.grow(spec.grow), cx + 68, cy + 35, 1, C.cream2);
-    drawText(WORDS.shop.sell(spec.sell), cx + 128, cy + 35, 1, C.goldLight);
+    drawText(spec.name, cx + 50, cy + 5, 1, C.cream, { shadow: 'rgba(31, 22, 15, 0.8)', tracking: 2 });
+    drawText(spec.blurb, cx + 50, cy + 17, 1, 'rgba(232, 216, 178, 0.7)');
+    drawText(WORDS.shop.grow(spec.grow), cx + 50, cy + 28, 1, C.cream2);
+    drawText(WORDS.shop.sell(spec.sell), cx + 112, cy + 28, 1, C.goldLight);
 
     const ownLabel = WORDS.shop.own(owned);
     const ownW = textWidth(ownLabel, 1) + 12;
@@ -316,7 +316,7 @@ function drawShop(game) {
       align: 'center',
     });
 
-    drawButton(cx + cardW - 88, cy + 50, 80, 20, WORDS.shop.buy(spec.cost), () => buySeed(type), {
+    drawButton(cx + cardW - 70, cy + 24, 62, 18, WORDS.shop.buy(spec.cost), () => buySeed(type), {
       disabled: !affordable,
       primary: affordable,
       noSpark: true,
@@ -324,8 +324,8 @@ function drawShop(game) {
     });
 
     if (onHotbar >= 0) {
-      drawSmallBloomBullet(cx + 13, cy + 66, C.goldLight);
-      drawText(WORDS.shop.hotbarSlot(onHotbar + 1), cx + 22, cy + 63, 1, C.goldLight, {
+      drawSmallBloomBullet(cx + 52, cy + 39, C.goldLight);
+      drawText(WORDS.shop.hotbarSlot(onHotbar + 1), cx + 61, cy + 36, 1, C.goldLight, {
         shadow: 'rgba(28, 20, 13, 0.75)',
       });
     }

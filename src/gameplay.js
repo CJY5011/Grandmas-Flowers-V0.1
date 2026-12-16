@@ -74,7 +74,7 @@ function spawnWildCoin() {
       && y > FARM.y - 24 && y < FARM.y + FARM.height + 16;
     const inCottage = x > 24 && x < 150 && y > 40 && y < 145;
     if (inFarm || inCottage) continue;
-    wildCoin = { x, y, amount: 20 + Math.floor(Math.random() * 31) };
+    wildCoin = { x, y, amount: 1 };
     saveWildCoin();
     return;
   }
@@ -93,7 +93,7 @@ function wildCoinAt(x, y) {
 
 function collectWildCoin() {
   if (!wildCoin || !state.game) return false;
-  const amount = wildCoin.amount;
+  const amount = 1; // always exactly one coin, even for older saves
   state.game.coins += amount;
   burstHarvest(state.game, wildCoin.x, wildCoin.y - 6, amount);
   wildCoin = null;

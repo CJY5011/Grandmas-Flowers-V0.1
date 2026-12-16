@@ -43,7 +43,7 @@ const WORDS_ZH = {
     name: '奶奶',
     thirsty: (name) => `这株${name}好渴啊，亲爱的。点一下它来浇水。`,
     firstBloom: (name) => `你的第一株${name}开花了！真美丽。奶奶为你骄傲。`,
-    allBlooms: '六种花全开啦！你种的花园真美，我骄傲极了。',
+    allBlooms: '花全开啦！你种的花园真美，我骄傲极了。',
     stuckHotbar: '把种子拖到快捷栏里，亲爱的。',
     stuckShop: '没种子了吗？按B去商店买几颗。',
     stuckRescue: '没有种子也没有金币吗？点一块土地，我会留一颗备用雏菊种子。',
