@@ -7,6 +7,7 @@
 
 let pan = null;
 let sliderDrag = null;
+let shopDrag = null;
 
 function sliderRatioAt(slider, x) {
   return clamp((x - slider.trackX) / slider.trackW, 0, 1);
@@ -43,6 +44,12 @@ canvas.addEventListener('pointermove', (e) => {
     }
   }
   if (sliderDrag) sliderDrag.set(sliderRatioAt(sliderDrag, p.x));
+  if (shopDrag) {
+    if (!shopDrag.active && Math.abs(p.y - shopDrag.startY) > 4) shopDrag.active = true;
+    if (shopDrag.active) {
+      shopScroll = clamp(shopDrag.startScroll + (shopDrag.startY - p.y), 0, shopMaxScroll());
+    }
+  }
 });
 
 canvas.addEventListener('pointerleave', () => {
@@ -50,6 +57,7 @@ canvas.addEventListener('pointerleave', () => {
   wellHeld = false;
   pan = null;
   sliderDrag = null;
+  shopDrag = null;
 });
 
 canvas.addEventListener('pointerenter', () => {
@@ -143,6 +151,13 @@ canvas.addEventListener('pointerdown', (e) => {
     slider.set(sliderRatioAt(slider, p.x));
     return;
   }
+  // Shop scrolling: press-and-pull on the card area (but not on a card
+  // button) drags the list; a still press falls through to a click.
+  if (state.overlay === 'shop' && p.y >= 68 && p.y <= 322
+    && !ui.some((b) => b.action && !b.blocker && pointInRect(p.x, p.y, b))) {
+    shopDrag = { startX: p.x, startY: p.y, startScroll: shopScroll, active: false };
+    return;
+  }
   if (canStartPan(p.x, p.y)) {
     pan = { startX: p.x, startY: p.y, camX: camera.x, camY: camera.y, active: false };
     return;
@@ -153,6 +168,13 @@ canvas.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return;
   const p = toGameCoords(e);
+  if (shopDrag) {
+    const wasShopDrag = shopDrag;
+    shopDrag = null;
+    if (wasShopDrag.active) return;
+    if (state.overlay === 'shop') handleMouseDown(wasShopDrag.startX, wasShopDrag.startY);
+    return;
+  }
   if (sliderDrag) { sliderDrag = null; return; }
   if (pan) {
     const wasPan = pan;
@@ -171,8 +193,16 @@ window.addEventListener('pointerup', (e) => {
 window.addEventListener('pointercancel', () => {
   pan = null;
   sliderDrag = null;
+  shopDrag = null;
   wellHeld = false;
 });
+
+// Mouse wheel scrolls the seed shop list.
+canvas.addEventListener('wheel', (e) => {
+  if (state.overlay !== 'shop') return;
+  e.preventDefault();
+  shopScroll = clamp(shopScroll + Math.sign(e.deltaY) * 44, 0, shopMaxScroll());
+}, { passive: false });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -223,6 +253,8 @@ window.addEventListener('keydown', (e) => {
     } else if (key === 'h' && state.overlay === 'help') {
       if (state.helpBack === 'settings') state.overlay = 'settings';
       else state.overlay = null;
+    } else if (state.overlay === 'shop' && (key === 'arrowdown' || key === 'arrowup')) {
+      shopScroll = clamp(shopScroll + (key === 'arrowdown' ? 44 : -44), 0, shopMaxScroll());
     }
     return;
   }

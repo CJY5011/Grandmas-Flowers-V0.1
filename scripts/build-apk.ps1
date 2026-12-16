@@ -77,7 +77,7 @@ Invoke-Checked $d8 @('--lib', $platformJar, '--output', $dexDir, $classesJar)
 $baseApk = Join-Path $stage 'base.apk'
 Invoke-Checked $aapt2 @('link', '-o', $baseApk, '-I', $platformJar,
   '--manifest', (Join-Path $root 'android-app\AndroidManifest.xml'),
-  '--version-code', '34', '--version-name', '1.33',
+  '--version-code', '35', '--version-name', '1.34',
   (Join-Path $stage 'res.zip'))
 Invoke-Checked $jar @('uf', $baseApk, '-C', $dexDir, 'classes.dex')
 
