@@ -359,9 +359,11 @@ function drawShop(game) {
     px(607, thumbY + 1, 4, thumbH - 2, C.goldLight);
   }
 
-  drawText(game.shopNotice || WORDS.shop.footer, W / 2, 326, 1, game.shopNotice ? C.goldLight : 'rgba(247, 235, 200, 0.68)', {
-    align: 'center', shadow: 'rgba(31, 21, 14, 0.8)',
-  });
+  if (game.shopNotice) {
+    drawText(game.shopNotice, W / 2, 326, 1, C.goldLight, {
+      align: 'center', shadow: 'rgba(31, 21, 14, 0.8)',
+    });
+  }
 }
 
 function drawInventoryOverlay(game) {

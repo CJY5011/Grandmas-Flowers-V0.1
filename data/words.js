@@ -53,7 +53,6 @@ const WORDS = {
   shop: {
     title: 'SEED SHOP',
     subtitle: 'RARE BLOOMS, FAIR PRICES, AND A LITTLE PATIENCE.',
-    footer: 'SEEDS GO TO YOUR HOTBAR FIRST.  PRESS B OR ESC TO CLOSE.',
     grow: (seconds) => `GROW ${seconds}S`,
     sell: (price) => `SELL ${price}C`,
     own: (n) => `OWN ${n}`,

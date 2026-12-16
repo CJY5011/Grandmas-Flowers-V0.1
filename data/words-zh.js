@@ -54,7 +54,6 @@ const WORDS_ZH = {
   shop: {
     title: '种子商店',
     subtitle: '珍稀花朵，公平价格，耐心等待。',
-    footer: '种子会先进入快捷栏。按B或Esc关闭。',
     grow: (seconds) => `生长 ${seconds}秒`,
     sell: (price) => `售价 ${price}金币`,
     own: (n) => `拥有 ${n}`,
