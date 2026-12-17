@@ -96,6 +96,7 @@ function collectWildCoin() {
   const amount = 1; // always exactly one coin, even for older saves
   state.game.coins += amount;
   burstHarvest(state.game, wildCoin.x, wildCoin.y - 6, amount);
+  playCoinSound();
   wildCoin = null;
   scheduleNextWildCoin();
   saveGameState();
@@ -520,6 +521,7 @@ function harvestPlot(game, index) {
   const r = plotRect(index);
   game.coins += spec.sell;
   burstHarvest(game, r.x + r.w / 2, r.y + 28, spec.sell);
+  playCoinSound();
   plot.plant = null;
   plot.wet = false;
   plot.tilled = true;
@@ -565,6 +567,7 @@ function handleClick(x, y) {
     plot.tilled = true;
     plot.grass = 0;
     burstDirt(game, r.x + r.w / 2, r.y + 30);
+    playTillSound();
     showToast(WORDS.toasts.tilled, 3.0);
     saveGameState();
     return;
@@ -613,6 +616,7 @@ function handleClick(x, y) {
     plot.grass = 0;
     const spec = SPECIES[type];
     burstDirt(game, r.x + r.w / 2, r.y + 29);
+    playPlantSound();
     game.floaters.push({
       text: WORDS.hud.planted(spec.name), x: r.x + r.w / 2, y: r.y - 2,
       life: 1.5, max: 1.5, color: C.cream,
@@ -657,6 +661,7 @@ function handleClick(x, y) {
     plot.plant.warned = false;
     plot.wet = true;
     burstWater(game, r.x + r.w / 2, r.y + 24);
+    playWaterPlantSound();
     showToast(WORDS.toasts.watered, 2.7, C.waterLight);
     if (game.tutorialStep <= 1) {
       game.tutorialStep = 2;

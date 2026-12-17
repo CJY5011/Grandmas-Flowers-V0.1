@@ -492,20 +492,28 @@ function drawSettingsOverlay() {
   const w = 300;
   const h = 200;
   drawWoodPanel(x, y, w, h, { border: OUTLINE, outline: OUTLINE });
-  const onSoundPage = state.settingsPage === 'sound';
-  drawText(onSoundPage ? WORDS.settings.sound : WORDS.settings.title, W / 2, 54, 2, C.cream, { align: 'center', shadow: '#3c2516' });
+  const onClearPage = state.settingsPage === 'clear';
+  const onSoundPage = state.settingsPage === 'sound' || onClearPage;
+  drawText(onClearPage ? WORDS.settings.clearTitle : onSoundPage ? WORDS.settings.sound : WORDS.settings.title, W / 2, 54, 2, C.cream, { align: 'center', shadow: '#3c2516' });
   px(x + 30, 86, 240, 1, 'rgba(247, 235, 200, 0.14)');
+
+  if (onClearPage) {
+    drawText(WORDS.settings.clearLine1, W / 2, 96, 1, C.cream2, { align: 'center', shadow: 'rgba(36, 34, 20, 0.8)' });
+    drawText(WORDS.settings.clearLine2, W / 2, 110, 1, C.cream2, { align: 'center', shadow: 'rgba(36, 34, 20, 0.8)' });
+    drawButton(x + 36, 140, 228, 24, WORDS.settings.clearYes, clearAllProgress, { primary: true, outline: OUTLINE });
+    drawButton(x + 36, 172, 228, 22, WORDS.settings.clearNo, () => { state.settingsPage = 'sound'; }, { outline: OUTLINE });
+    return;
+  }
 
   if (onSoundPage) {
     // Controls page: MUSIC and MASTER VOLUME bars, the language switch,
-    // and save export/import codes (carry a save across reinstalls).
+    // and clearing the save.
     drawVolumeSlider(x + 36, 90, 228, WORDS.settings.music, musicVolume, (r) => setMusicVolume(r));
     drawVolumeSlider(x + 36, 122, 228, WORDS.settings.masterVolume, masterVolume, (r) => setMasterVolume(r));
     drawButton(x + 36, 150, 228, 24, `${WORDS.settings.language} • ${currentLanguage === 'zh' ? '中文' : 'ENGLISH'}`, () => {
       chooseLanguage(currentLanguage === 'zh' ? 'en' : 'zh');
     }, { outline: OUTLINE });
-    drawButton(x + 36, 180, 110, 24, WORDS.settings.exportSave, () => openSavePanel('export'), { outline: OUTLINE });
-    drawButton(x + 154, 180, 110, 24, WORDS.settings.importSave, () => openSavePanel('import'), { outline: OUTLINE });
+    drawButton(x + 36, 180, 228, 24, WORDS.settings.clearData, () => { state.settingsPage = 'clear'; }, { outline: OUTLINE });
     drawButton(x + 36, 210, 228, 22, WORDS.settings.back, () => { state.settingsPage = 'main'; }, {
       outline: OUTLINE,
     });

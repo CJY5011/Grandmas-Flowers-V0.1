@@ -80,6 +80,25 @@ function updateWaterSound(active) {
   } catch (e) { /* ignore */ }
 }
 
+// Farm action sounds: tilling, planting, watering a bed and collecting coins.
+// Each restarts from the top on every use and follows MASTER VOLUME only.
+const tillAudio = new Audio('assets/sound/till-soil.wav');
+const plantAudio = new Audio('assets/sound/plant-seed.wav');
+const waterPlantAudio = new Audio('assets/sound/water-plant.wav');
+const coinAudio = new Audio('assets/sound/coin-collect.wav');
+for (const audio of [tillAudio, plantAudio, waterPlantAudio, coinAudio]) audio.preload = 'auto';
+function playEffect(audio) {
+  try { audio.currentTime = 0; } catch (e) { /* seek first, never block play */ }
+  try {
+    const attempt = audio.play();
+    if (attempt && attempt.catch) attempt.catch(() => {});
+  } catch (e) { /* audio unavailable: stay silent */ }
+}
+function playTillSound() { playEffect(tillAudio); }
+function playPlantSound() { playEffect(plantAudio); }
+function playWaterPlantSound() { playEffect(waterPlantAudio); }
+function playCoinSound() { playEffect(coinAudio); }
+
 let musicAudio = null;
 let musicOrder = [];
 let musicPos = 0;
@@ -129,6 +148,9 @@ function applyVolumes() {
   clickAudio.volume = clamp(masterVolume, 0, 1);
   rustleAudio.volume = clamp(masterVolume, 0, 1);
   waterAudio.volume = clamp(masterVolume, 0, 1);
+  for (const audio of [tillAudio, plantAudio, waterPlantAudio, coinAudio]) {
+    audio.volume = clamp(masterVolume, 0, 1);
+  }
 }
 
 function setMusicVolume(v) {

@@ -233,7 +233,9 @@ window.addEventListener('keydown', (e) => {
 
   if (state.overlay) {
     if (key === 'escape') {
-      if (state.overlay === 'settings' && state.settingsPage === 'sound') {
+      if (state.overlay === 'settings' && state.settingsPage === 'clear') {
+        state.settingsPage = 'sound';
+      } else if (state.overlay === 'settings' && state.settingsPage === 'sound') {
         state.settingsPage = 'main';
       } else if (state.overlay === 'help' && state.helpBack === 'settings') {
         state.overlay = 'settings';

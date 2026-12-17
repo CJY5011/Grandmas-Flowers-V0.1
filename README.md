@@ -40,7 +40,7 @@ Open `index.html` in a modern desktop browser. No install or build step is neede
 - Ambient music: six tracks play in random order in the main menu and while you farm, one after another with no repeats back to back. Use the Settings SOUND panel's MUSIC and MASTER VOLUME bars to set their levels (they persist between visits; `M` toggles the music volume off or back on, and button clicks follow MASTER VOLUME only). The SOUND panel also switches the whole game between English and Chinese (中文）. The garden also keeps growing behind Settings — it never pauses.
 - Automatic saving. Coins, inventory, hotbar, plots, plants, Grandma's discoveries and tutorial progress are restored through **Continue Farm** after a reload.
 
-Sound effects and extra systems are reserved for a later pass.
+Sound effects play for the everyday farm actions: a spade thump when you till a bed, a soft tap when you plant a seed, a short pour when you water, and a bright chime when coins come in (from harvests and wild coins). They follow MASTER VOLUME. Run `node scripts/make-sfx.js` to regenerate them. Extra systems are reserved for a later pass.
 
 ## Android app (APK)
 
@@ -74,14 +74,14 @@ is ever corrupt, loading falls back to the backup automatically. The title
 screen changes to **Continue Farm** when a saved garden is available.
 
 Installing a new APK version over the old one keeps the save (same app,
-same signing key). The Android app additionally mirrors the save
-automatically to a device file (`Download/GrandmasFlowers-save.json`,
-updated at most every 15 seconds and whenever the game closes) and
-restores from it on launch when local storage is empty or older — so
-even uninstalling and reinstalling the APK keeps your farm. Uninstalling
-the app or clearing its storage along with that file does erase it — but **Settings → Controls → EXPORT SAVE** produces a save code you can
-copy anywhere safe, and **IMPORT SAVE** restores it after a reinstall or on
-another device.
+same signing key). The Android app also keeps a copy of your farm in a
+device file (`Download/GrandmasFlowers-save.json`). The copy is written
+automatically while you play (at most every 5 seconds), whenever the app
+goes to the background, and when the game closes. On launch the app
+restores from that file when local storage is empty or older, so
+uninstalling and reinstalling the APK keeps your farm on Android 10 and
+newer. Clearing the app's storage in Android settings does not remove the
+device file, so use **Settings → Controls → CLEAR SAVE DATA** to start over.
 
 The sky follows your computer's local time, so the farm has the same time of
 day as the room around you, even after a reload. The garden also keeps growing
@@ -90,9 +90,10 @@ plant, with the hours between 19:00 and 06:00 counted at half speed. Come back
 later and you may find a bed full of blooms waiting to be harvested.
 
 Saves belong to the browser and the copy of the game you opened. Clearing the
-site's stored data removes the save. To wipe progress manually, open the browser
-developer tools, go to **Application → Local Storage**, and delete the
-`grandmas-flowers-save` entry. Older save versions are migrated quietly; version
+site's stored data removes the save. Progress is only erased by **Settings → Controls → CLEAR SAVE DATA**,
+which removes the save from browser storage and the device file (language
+and volume settings are kept). A desktop browser keeps the save in its own
+storage, since a web page cannot write a device file on its own. Older save versions are migrated quietly; version
 3 adds Grandma's discoveries and the per-plant thirst timers, and version 4
 adds the water meter and per-bed grass regrowth.
 
@@ -105,9 +106,9 @@ Grandma's Flowers/
 ├─ assets/granny/    transparent Grandma portrait: grandma.png
 ├─ assets/well.png   transparent well texture (refill spot on the right)
 ├─ assets/music/     ambient music tracks (mp3)
-├─ assets/sound/     button click, leaf rustle + well windlass effects (wav)
+├─ assets/sound/     button click, leaf rustle, well windlass, tilling, planting, watering and coin effects (wav)
 ├─ android-app/      Android shell project (manifest, MainActivity, icon)
-├─ scripts/          build-apk.ps1 — builds the Android APK
+├─ scripts/          build-apk.ps1 — builds the Android APK; make-sfx.js — regenerates the farm sound effects
 ├─ dist/             GrandmasFlowers.apk (installable Android app)
 ├─ data/             everything you edit to change the game's look and text
 │  ├─ textures.js    colours, tone ramps, coin/cursor grids, bitmap font

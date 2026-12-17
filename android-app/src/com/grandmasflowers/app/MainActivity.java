@@ -91,6 +91,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // Save the farm when the app leaves the screen, so progress is
+        // safe even if Android closes the app in the background.
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "if (typeof saveGameState === 'function') { saveGameState(); mirrorSaveToDeviceFile(); }", null);
+        }
+        super.onPause();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
@@ -127,12 +138,11 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Automatic device-save mirror. The game writes its save JSON here
-     * (throttled, from saveGameState) and reads it back at boot when
-     * localStorage has nothing newer — e.g. after the app was
-     * uninstalled and reinstalled with a new APK, where WebView storage
-     * is gone but the Downloads file survives. The player never has to
-     * touch these files; export/import codes remain as a manual path.
+     * Device-file save. The game writes its save JSON here (throttled, and
+     * on every exit) and reads it back at boot when localStorage has nothing
+     * newer, e.g. after the app was uninstalled and reinstalled, where
+     * WebView storage is gone but the Downloads file survives. The file is
+     * only removed by the game's CLEAR SAVE DATA option.
      */
     private static class SaveFileBridge {
         private static final String FILE_NAME = "GrandmasFlowers-save.json";
@@ -151,7 +161,7 @@ public class MainActivity extends Activity {
                 }
                 return writeToAppExternal(json);
             } catch (Exception e) {
-                Log.e("GrandmasFlowers", "Save mirror write failed", e);
+                Log.e("GrandmasFlowers", "Save file write failed", e);
                 return false;
             }
         }
@@ -168,9 +178,40 @@ public class MainActivity extends Activity {
                 }
                 return text == null ? "" : text;
             } catch (Exception e) {
-                Log.e("GrandmasFlowers", "Save mirror read failed", e);
+                Log.e("GrandmasFlowers", "Save file read failed", e);
                 return "";
             }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean clear() {
+            boolean ok = true;
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = context.getContentResolver();
+                    Uri existing = findDownloadsUri(resolver);
+                    if (existing != null) {
+                        // Empty the file first, so the save cannot come back
+                        // even if the delete is refused.
+                        writeBytes(resolver, existing, "");
+                        resolver.delete(existing, null, null);
+                    }
+                }
+            } catch (Exception e) {
+                Log.e("GrandmasFlowers", "Save file clear failed", e);
+                ok = false;
+            }
+            try {
+                File file = appExternalFile();
+                if (file != null && file.exists()) {
+                    writeFileText(file, "");
+                    if (!file.delete()) ok = false;
+                }
+            } catch (Exception e) {
+                Log.e("GrandmasFlowers", "Save file clear failed", e);
+                ok = false;
+            }
+            return ok;
         }
 
         private Uri findDownloadsUri(ContentResolver resolver) {
@@ -193,7 +234,9 @@ public class MainActivity extends Activity {
             ContentResolver resolver = context.getContentResolver();
             Uri existing = findDownloadsUri(resolver);
             if (existing != null) {
-                resolver.delete(existing, null, null);
+                // Overwrite in place, so the previous copy stays intact
+                // if this write fails.
+                return writeBytes(resolver, existing, json);
             }
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, FILE_NAME);
@@ -202,17 +245,22 @@ public class MainActivity extends Activity {
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (uri == null) return false;
-            OutputStream out = resolver.openOutputStream(uri, "w");
+            if (!writeBytes(resolver, uri, json)) return false;
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(uri, values, null, null);
+            return true;
+        }
+
+        private boolean writeBytes(ContentResolver resolver, Uri uri, String text) throws Exception {
+            OutputStream out = resolver.openOutputStream(uri, "wt");
             if (out == null) return false;
             try {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
+                out.write(text.getBytes(StandardCharsets.UTF_8));
                 out.flush();
             } finally {
                 out.close();
             }
-            values.clear();
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            resolver.update(uri, values, null, null);
             return true;
         }
 
@@ -237,9 +285,13 @@ public class MainActivity extends Activity {
         private boolean writeToAppExternal(String json) throws Exception {
             File file = appExternalFile();
             if (file == null) return false;
+            return writeFileText(file, json);
+        }
+
+        private boolean writeFileText(File file, String text) throws Exception {
             FileOutputStream out = new FileOutputStream(file, false);
             try {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
+                out.write(text.getBytes(StandardCharsets.UTF_8));
                 out.flush();
             } finally {
                 out.close();
